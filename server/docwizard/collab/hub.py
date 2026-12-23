@@ -24,11 +24,15 @@ log = logging.getLogger("docwizard.hub")
 MAX_FRAME = 1 << 20
 MAX_OPEN_DOCS = 20
 MAX_QUEUED = 512
+# Access is checked again after every change that could end it. This catches what no change in this
+# process announces: links and sessions that expire, and accounts changed from the command line.
+RECHECK_SECONDS = 30
 
 
 class Connection:
-    def __init__(self, hub: Hub, send, user, guest=None):
+    def __init__(self, hub: Hub, send, user, guest=None, token: str = ""):
         self.hub = hub
+        self.token = token
         self._send = send
         self.user = user
         self.guest = guest
@@ -51,6 +55,18 @@ class Connection:
             return
         self.out.put_nowait(message)
 
+    def drop(self) -> None:
+        """Close the socket. Messages it already sent do nothing; the browser reconnects and gets
+        the access it has now."""
+        for doc_id, peer in self.docs.items():
+            peer.role = None
+            room = self.hub.app.rooms.loaded(doc_id)
+            if room is not None:
+                room.leave(self.key)
+        if not self.closed:
+            self.closed = True
+            self.out.put_nowait(None)
+
     async def writer(self) -> None:
         while True:
             message = await self.out.get()
@@ -64,6 +80,69 @@ class Connection:
 class Hub:
     def __init__(self, app):
         self.app = app
+        self.connections: set[Connection] = set()
+        self._changed = asyncio.Event()
+        app.on_startup(self._start)
+
+    async def _start(self) -> None:
+        loop = asyncio.get_running_loop()
+
+        def changed() -> None:  # on the database's writer thread
+            loop.call_soon_threadsafe(self._changed.set)
+
+        self.app.db.on_access_change = changed
+        self.app.spawn(self._recheck_forever(), "access-recheck")
+
+    def recheck_soon(self) -> None:
+        self._changed.set()
+
+    async def _recheck_forever(self) -> None:
+        while True:
+            try:
+                await asyncio.wait_for(self._changed.wait(), RECHECK_SECONDS)
+            except asyncio.TimeoutError:
+                pass
+            self._changed.clear()
+            try:
+                await self.recheck()
+            except Exception:  # noqa: BLE001
+                log.exception("checking open connections failed")
+                await asyncio.sleep(1)
+
+    async def recheck(self) -> int:
+        """Close connections whose session ended or whose role in an open document changed (§8.2)."""
+        conns = [(conn, dict(conn.docs)) for conn in self.connections if not conn.closed]
+        if not conns:
+            return 0
+
+        def stale(c) -> list[Connection]:
+            out = []
+            for conn, docs in conns:
+                user, guest = self._load_actor(c, conn.token)
+                if (user is None and guest is None) or any(
+                        self._role(c, user, guest, peer.project_id) != peer.role for peer in docs.values()):
+                    out.append(conn)
+            return out
+
+        dropped = await self.app.db.read(stale)
+        for conn in dropped:
+            conn.drop()
+        return len(dropped)
+
+    def _load_actor(self, c, token: str):
+        """The (user, guest) a session cookie stands for; both None without a valid session."""
+        sess = sessions.load(c, token)
+        if sess is not None and sess.user_id is not None:
+            return users.get(c, sess.user_id), None
+        if sess is not None and sess.guest_id is not None and self.app.policy("guests"):
+            return None, links.load_guest(c, sess.guest_id, self.app.policy("guest_max_role"))
+        return None, None
+
+    @staticmethod
+    def _role(c, user, guest, project_id: str) -> str | None:
+        if user is not None:
+            return svc.role_of(c, user.id, project_id)
+        return guest.role if guest is not None and guest.project_id == project_id else None
 
     async def __call__(self, scope, receive, send) -> None:
         req = Request({**scope, "method": "GET"}, receive)
@@ -73,13 +152,7 @@ class Hub:
             await send({"type": "websocket.close", "code": 1008})
             return
         token = req.cookies.get(cfg.cookie_name, "")
-        sess = await self.app.db.read(lambda c: sessions.load(c, token))
-        user = guest = None
-        if sess is not None and sess.user_id is not None:
-            user = await self.app.db.read(lambda c: users.get(c, sess.user_id))
-        elif sess is not None and sess.guest_id is not None and self.app.policy("guests"):
-            max_role = self.app.policy("guest_max_role")
-            guest = await self.app.db.read(lambda c: links.load_guest(c, sess.guest_id, max_role))
+        user, guest = await self.app.db.read(lambda c: self._load_actor(c, token))
         if user is None and guest is None:
             await send({"type": "websocket.close", "code": 1008})
             return
@@ -87,12 +160,13 @@ class Hub:
         if message["type"] != "websocket.connect":
             return
         await send({"type": "websocket.accept"})
-        conn = Connection(self, send, user, guest)
+        conn = Connection(self, send, user, guest, token)
+        self.connections.add(conn)
         writer = asyncio.create_task(conn.writer())
         try:
             while not conn.closed:
                 message = await receive()
-                if message["type"] == "websocket.disconnect":
+                if message["type"] == "websocket.disconnect" or conn.closed:
                     break
                 if message["type"] != "websocket.receive":
                     continue
@@ -121,6 +195,7 @@ class Hub:
                     conn.send({"t": "error", "code": "internal", "doc": msg.get("doc"),
                                "message": "Something went wrong on the server."})
         finally:
+            self.connections.discard(conn)
             renderer = getattr(self.app, "renderer", None)
             if renderer is not None:
                 try:
@@ -197,10 +272,7 @@ class Hub:
             doc = svc.get_document(c, doc_id)
             if doc is None:
                 return None, None, None
-            if user is not None:
-                role = svc.role_of(c, user.id, doc["project_id"])
-            else:
-                role = guest.role if guest.project_id == doc["project_id"] else None
+            role = self._role(c, *self._load_actor(c, conn.token), doc["project_id"])
             owner = c.execute("SELECT user_id, guest_id FROM collab_clients WHERE client_id = ? AND doc_id = ?",
                               (client_id, doc_id)).fetchone()
             return role, owner, doc["project_id"]
