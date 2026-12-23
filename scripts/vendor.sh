@@ -11,17 +11,17 @@ trap 'rm -rf "$WORK"' EXIT
 
 PACKAGES="
 @codemirror/state@6.7.6
-@codemirror/view@6.43.15
-@codemirror/commands@6.11.1
+@codemirror/view@6.44.4
+@codemirror/commands@6.11.2
 @codemirror/language@6.13.1
-@codemirror/search@6.7.2
+@codemirror/search@6.7.3
 @codemirror/autocomplete@6.20.4
 @codemirror/collab@6.1.1
-@lezer/common@1.5.5
+@lezer/common@1.5.7
 @lezer/highlight@1.2.5
-@lezer/lr@1.4.12
-@lezer/markdown@1.8.1
-temml@0.14.0
+@lezer/lr@1.4.14
+@lezer/markdown@1.8.3
+temml@0.14.1
 pdfjs-dist@4.10.38
 "
 ESBUILD=esbuild@0.28.2
