@@ -33,7 +33,7 @@ docker compose up -d
 docker compose exec app python -m docwizard create-admin you
 ```
 
-By default, Caddy listens on `127.0.0.1:8080` for the app and `127.0.0.1:8081` for publishing and previews. If you use an external reverse proxy, forward `Host`, `X-Forwarded-Proto`, and WebSocket connections. For Caddy-managed HTTPS, use the [TLS Compose override](deploy/compose.ssl.yaml).
+By default, Caddy listens on `127.0.0.1:8080` for the app and `127.0.0.1:8081` for publishing and previews. If you use an external reverse proxy, forward `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, and WebSocket connections. If that proxy (or a CDN before it) has a public address, list it in `DOCWIZARD_TRUSTED_PROXIES`, for example `"private_ranges 203.0.113.0/24"`: login limits are per client address, and only trusted proxies are believed. For Caddy-managed HTTPS, use the [TLS Compose override](deploy/compose.ssl.yaml).
 
 Set `DOCWIZARD_TAG` to `latest` or a specific version for a tagged release. The default, `main`, tracks rolling builds; `nightly` tracks prereleases.
 

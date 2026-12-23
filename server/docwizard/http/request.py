@@ -7,6 +7,8 @@ from http.cookies import CookieError, SimpleCookie
 from typing import Any
 from urllib.parse import parse_qs
 
+from . import clientip
+
 DEFAULT_BODY_LIMIT = 1 << 20  # 1 MiB
 MAX_JSON_DEPTH = 32
 
@@ -43,8 +45,9 @@ def _depth(value: Any, level: int = 0) -> int:
 
 
 class Request:
-    def __init__(self, scope: dict, receive):
+    def __init__(self, scope: dict, receive, trusted_proxies: list = ()):
         self.scope = scope
+        self.trusted_proxies = trusted_proxies
         self._receive = receive
         self.method: str = scope["method"]
         self.path: str = scope["path"]
@@ -83,11 +86,14 @@ class Request:
 
     @property
     def client_ip(self) -> str:
-        fwd = self.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
         client = self.scope.get("client")
-        return client[0] if client else ""
+        return clientip.client_ip(self.headers.get("x-forwarded-for", ""), client[0] if client else "",
+                                  self.trusted_proxies)
+
+    @property
+    def throttle_ip(self) -> str:
+        """The key for limits per address."""
+        return clientip.throttle_key(self.client_ip)
 
     @property
     def cookies(self) -> dict[str, str]:

@@ -108,7 +108,7 @@ def register(app) -> None:
             return redirect("/login?error=" + "Your login expired. Log in again.".replace(" ", "+"))
         form = await req.form()
         code = form.get("code", "").strip()
-        if not app.throttle.allow(f"totp:{ticket['user']}", req.client_ip):
+        if not app.throttle.allow(f"totp:{ticket['user']}", req.throttle_ip):
             return app.page(req, "login_totp.html", 429, error="Too many attempts. Wait a few minutes and try again.")
         if not await check_code(ticket["user"], code):
             ticket["attempts"] += 1

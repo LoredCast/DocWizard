@@ -30,6 +30,9 @@ class ServerConfig:
     cache_dir: str = "./data/cache"
     durability: str = "full"
     serve_static: bool = True
+    # Proxies in front of the app whose X-Forwarded-For counts (§7.2): addresses and networks, separated
+    # by spaces; private_ranges stands for the private ones.
+    trusted_proxies: str = "private_ranges"
     source_url: str = "https://github.com/LoredCast/DocWizard"
     release: str = ""
     # Search engines may index public publications (§14.4). Unlisted ones are never indexed.
