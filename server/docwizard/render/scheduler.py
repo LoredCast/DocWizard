@@ -518,7 +518,8 @@ class Renderer:
         steps, copies = jobs.pandoc_steps(layout, layout_dir, target, inputs, options, approved)
         meta = jobs.metadata(layout, options, inputs, layout_dir, lang=lang)
         seconds = timeout or self.cfg.render.timeout_seconds
-        limits = {"cpu_seconds": seconds, "memory_mb": self.cfg.render.memory_mb, "wall_seconds": seconds}
+        limits = {"cpu_seconds": seconds, "memory_mb": self.cfg.render.memory_mb,
+                  "disk_mb": self.cfg.render.disk_mb, "wall_seconds": seconds}
         job = {"id": job_id, "kind": "render", "inputs": inputs, "target": target, "layout": layout.content_sha256,
                "options": options, "limits": limits, "steps": steps,
                "lua_path": f"{layout_dir}/_builtin/?.lua" + (f";{layout_dir}/filters/?.lua" if approved else "")}
@@ -575,7 +576,7 @@ class Renderer:
         layout_dir = await asyncio.to_thread(self.app.layouts.cached_dir, self.app.layouts.get("default"), "layouts")
         L = str(layout_dir)
         limits = {"cpu_seconds": self.cfg.render.timeout_seconds, "memory_mb": self.cfg.render.memory_mb,
-                  "wall_seconds": self.cfg.render.timeout_seconds}
+                  "disk_mb": self.cfg.render.disk_mb, "wall_seconds": self.cfg.render.timeout_seconds}
         steps = [{"tool": "pandoc", "args": [
             "upload.docx", "--from", "docx", "--track-changes=all", "--to", "markdown-simple_tables-multiline_tables",
             "--wrap=none", "--standalone", "--extract-media=../out", "--lua-filter", f"{L}/_builtin/docx_import.lua",

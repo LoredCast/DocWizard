@@ -177,3 +177,65 @@ def test_orphaned_job_directories_are_removed_at_startup(shared):
     _, _, fresh = _job(tmp_path, [])
     assert worker.clean_orphans() == 1
     assert not old.exists() and fresh.exists()
+
+
+async def test_a_job_is_stopped_when_it_writes_too_much(shared, monkeypatch):
+    """The limit is for the whole job: many files, each below the limit for one."""
+    monkeypatch.setattr(docwizard_worker, "DISK_INTERVAL", 0.2)
+    _fake_tool(shared, monkeypatch, "pandoc", (
+        "import os, time\n"
+        "os.makedirs('deep/er')\n"
+        "for i in range(40):\n"
+        "    open(f'deep/er/{i}', 'wb').write(os.urandom(1 << 20))\n"
+        "os.chmod('deep', 0)\n"
+        "time.sleep(20)\n"))
+    worker, job_id, job_dir = _job(shared, [{"tool": "pandoc", "args": []}])
+    (job_dir / "src" / "given.bin").write_bytes(b"x" * 30_000_000)  # what the job is given doesn't count
+    job = json.loads((job_dir / "job.json").read_text())
+    job["limits"]["disk_mb"] = 20
+    (job_dir / "job.json").write_text(json.dumps(job))
+    started = asyncio.get_running_loop().time()
+    reply = await worker.run_job(job_id)
+    assert reply["status"] == "error" and "more than 20 MB" in reply["diagnostics"][-1]["message"]
+    assert asyncio.get_running_loop().time() - started < 10
+
+
+async def test_deleted_files_and_tmp_count(shared, monkeypatch):
+    import os
+
+    if os.geteuid() != 0:
+        pytest.skip("needs root: jobs have users of their own only then")
+    monkeypatch.setattr(docwizard_worker, "DISK_INTERVAL", 0.2)
+    _fake_tool(shared, monkeypatch, "pandoc", (
+        "import os, tempfile, time\n"
+        "gone = open('gone', 'wb')\n"
+        "os.unlink('gone')\n"
+        "gone.write(os.urandom(12 << 20)); gone.flush()\n"
+        "folder = tempfile.mkdtemp(prefix='dw-left-', dir='/tmp')\n"
+        "open(folder + '/x', 'wb').write(os.urandom(12 << 20))\n"
+        "time.sleep(20)\n"))
+    worker, job_id, job_dir = _job(shared, [{"tool": "pandoc", "args": []}])
+    job = json.loads((job_dir / "job.json").read_text())
+    job["limits"]["disk_mb"] = 20
+    (job_dir / "job.json").write_text(json.dumps(job))
+    reply = await worker.run_job(job_id)
+    assert "more than 20 MB" in reply["diagnostics"][-1]["message"]
+    assert not [n for n in os.listdir("/tmp") if n.startswith("dw-left-")]
+
+
+async def test_only_the_end_of_a_tools_output_is_kept(shared, monkeypatch):
+    monkeypatch.setattr(docwizard_worker, "MAX_OUTPUT", 100_000)
+    _fake_tool(shared, monkeypatch, "latexmk", (
+        "import sys\n"
+        "for i in range(20000):\n"
+        "    print('y' * 200)\n"
+        "print('! ' + 'Undefined control sequence. ' * 500)\n"
+        "sys.exit(1)\n"))
+    seen = []
+    parse = docwizard_worker.parse_diagnostics
+    monkeypatch.setattr(docwizard_worker, "parse_diagnostics", lambda tool, text: seen.append(text) or parse(tool, text))
+    worker, job_id, _ = _job(shared, [{"tool": "latexmk", "args": []}])
+    reply = await worker.run_job(job_id)
+    assert reply["status"] == "error" and len(seen[0]) <= 100_001
+    message = reply["diagnostics"][0]["message"]
+    assert message.startswith("Undefined control sequence.") and len(message) == docwizard_worker.MAX_MESSAGE

@@ -1,7 +1,9 @@
 """Secret storage and the outbound request policy (§15)."""
 
 import http.server
+import socket
 import threading
+import time
 
 import pytest
 
@@ -117,3 +119,88 @@ def test_one_bad_address_refuses_the_host():
     policy = netpolicy.Policy(resolver=lambda host, port: ["93.184.216.34", "127.0.0.1"])
     with pytest.raises(netpolicy.PolicyError):
         policy.check("mixed.example", 443)
+
+
+def test_ipv6_addresses_that_stand_for_ipv4_ones():
+    def check(address, allow=()):
+        return netpolicy.Policy(list(allow), resolver=lambda host, port: [address]).check("host.example", 443)
+
+    for address in ("64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "::7f00:1", "::ffff:10.0.0.1", "2002:7f00:1::", "::", "::1"):
+        with pytest.raises(netpolicy.PolicyError):
+            check(address)
+    assert check("64:ff9b::808:808") == "64:ff9b::808:808"  # 8.8.8.8 on a network with only IPv6
+    assert check("64:ff9b::a00:1", ["10.0.0.1"])
+
+
+def _raw_server(answer):
+    """A server that runs *answer* on each connection."""
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            with conn:
+                try:
+                    answer(conn)
+                except OSError:
+                    pass
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener
+
+
+@pytest.mark.parametrize("head", [b"HTTP/1.1 200 OK\r\nX-Slow: ", b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n",
+                                  b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", b""])
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_a_slow_answer_ends_at_the_deadline(head, scheme):
+    """One byte now and then never reaches the timeout for a single wait."""
+    def drip(conn):
+        conn.sendall(head)
+        while True:
+            conn.sendall(b"\x16" if scheme == "https" else b"x")
+            time.sleep(0.05)
+
+    listener = _raw_server(drip if head or scheme == "http" else lambda conn: time.sleep(5))
+    started = time.monotonic()
+    try:
+        with pytest.raises(netpolicy.FetchError):
+            netpolicy.Policy(["127.0.0.1"]).fetch("GET", f"{scheme}://127.0.0.1:{listener.getsockname()[1]}/", total=0.5)
+    finally:
+        listener.close()
+    assert time.monotonic() - started < 3
+
+
+def test_a_name_server_that_doesnt_answer(monkeypatch):
+    monkeypatch.setattr(netpolicy, "DNS_TIMEOUT", 0.2)
+    monkeypatch.setattr(netpolicy.socket, "getaddrinfo", lambda *a, **k: time.sleep(5))
+    started = time.monotonic()
+    with pytest.raises(netpolicy.PolicyError):
+        netpolicy.Policy().check("slow.example", 443)
+    assert time.monotonic() - started < 3
+
+
+def test_credentials_stay_with_the_host_and_with_https(monkeypatch):
+    seen = []
+    answers = {}
+
+    def once(self, method, url, headers, body, timeout, deadline, max_bytes):
+        seen.append((url, headers))
+        status, location = answers.get(url, (200, None))
+        found = {"location": location} if location else {}
+        return netpolicy.Response(status, found, b"", url)
+
+    monkeypatch.setattr(netpolicy.Policy, "_once", once)
+    secret = {"Authorization": "Bearer x", "Zotero-API-Key": "k", "Accept": "text/csv"}
+    for target, kept in (("https://a.example/b", True), ("http://a.example/b", False), ("https://b.example/", False)):
+        answers["https://a.example/"] = (302, target)
+        netpolicy.Policy().fetch("GET", "https://a.example/", headers=secret)
+        url, headers = seen[-1]
+        assert url == target and headers["Accept"] == "text/csv"
+        assert ("Authorization" in headers, "Zotero-API-Key" in headers) == (kept, kept)
+    # A form with a client secret isn't sent on either.
+    answers["https://a.example/"] = (307, "https://b.example/")
+    with pytest.raises(netpolicy.FetchError):
+        netpolicy.Policy().fetch("POST", "https://a.example/", body=b"client_secret=x")

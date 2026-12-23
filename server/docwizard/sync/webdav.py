@@ -19,6 +19,7 @@ PROPFIND_BODY = (b'<?xml version="1.0"?>'
                  b'</d:prop></d:propfind>')
 DAV = "{DAV:}"
 OC = "{http://owncloud.org/ns}"
+TOTAL = 600.0  # seconds for one file, which may be large and the connection slow
 
 
 class DavError(Exception):
@@ -54,7 +55,7 @@ class WebDav:
 
     def _request(self, method: str, path: str, *, headers=None, body=None, ok=(200, 201, 204)):
         resp = self.policy.fetch(method, self.url(path), headers={**self.headers, **(headers or {})}, body=body,
-                                 timeout=self.timeout, max_bytes=self.max_bytes, follow_redirects=False)
+                                 timeout=self.timeout, total=TOTAL, max_bytes=self.max_bytes, follow_redirects=False)
         if resp.status not in ok:
             raise DavError(f"{method} {path or '/'}: HTTP {resp.status}", resp.status)
         return resp
