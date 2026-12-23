@@ -9,7 +9,7 @@ ARG BROWSER_RENDER=1
 RUN if [ "$BROWSER_RENDER" = "1" ]; then python3 -I /fetch_tools.py --browser-render /browser-render; \
     else mkdir /browser-render; fi
 
-FROM caddy:2.10-alpine
+FROM caddy:2.11.9-alpine
 
 ARG RELEASE=0.1.0
 COPY web /srv/static/${RELEASE}
