@@ -150,6 +150,10 @@ def register(app) -> None:
         user = req.user
         action = form.get("action", "")
         _prune()
+        if action in ("begin", "enable") and user.totp:
+            return await app.render_settings(req, 400, totp_error="Two-step login is on already. Turn it off first.")
+        if action in ("recovery", "disable") and not app.throttle.allow(f"settings:{user.id}", req.throttle_ip):
+            return await app.render_settings(req, 429, totp_error="Too many attempts. Wait a few minutes and try again.")
         if action == "begin":
             secret = totp.new_secret()
             setups[user.id] = (secret, time.time())
@@ -179,7 +183,7 @@ def register(app) -> None:
             if totp_required(user):
                 return await app.render_settings(req, 400, totp_error="Two-step login is required for your account.")
             row = await app.db.read(lambda c: users.get_by_username(c, user.username))
-            if row["password_hash"]:
+            if row["password_hash"]:  # not through password_problem, the attempt is counted above
                 ok = await asyncio.to_thread(users.authenticate, row, form.get("password", ""))
             else:
                 ok = await check_code(user.id, form.get("code", ""))

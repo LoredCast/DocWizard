@@ -212,6 +212,23 @@ async def test_private_layouts_belong_to_their_owner(app, client):
     bob.csrf = (await bob.get("/api/me")).json()["csrf"]
     assert (await bob.get(f"/api/layouts/{lid}")).status == 404
     assert lid not in {x["id"] for x in (await bob.get("/api/layouts")).json()["layouts"]}
+
+    # Knowing the id doesn't help to use it: for a project, as a parent, or in a preview.
+    async def layout_of(pid):
+        return (await app.db.fetchone("SELECT layout_id FROM projects WHERE id = ?", (pid,)))["layout_id"]
+
+    assert (await bob.post("/api/projects", json={"name": "Essay", "layout": lid})).status == 400
+    pid = (await bob.post("/api/projects", json={"name": "Essay"})).json()["id"]
+    assert (await bob.request("PATCH", f"/api/projects/{pid}", json={"layout": lid})).status == 400
+    await bob.post(f"/p/{pid}/", form={"_csrf": bob.csrf, "action": "layout", "layout": lid})
+    assert await layout_of(pid) == "default"
+    r = await bob.post("/projects", form={"_csrf": bob.csrf, "name": "Another", "layout": lid})
+    assert not await app.db.fetchone("SELECT 1 FROM projects WHERE layout_id = ?", (lid,))
+    assert (await bob.post("/api/layouts", json={"name": "Copy", "extends": lid})).status == 400
+    assert (await bob.post("/api/layouts/preview", json={"extends": lid})).status == 400
+    # Whoever may change a project's layout can keep the one its owner chose.
+    await app.db.execute("UPDATE projects SET layout_id = ? WHERE id = ?", (lid, pid))
+    assert (await bob.request("PATCH", f"/api/projects/{pid}", json={"layout": lid})).status == 200
     await client.request("PATCH", f"/api/layouts/{lid}", json={"shared": True})
     assert (await bob.get(f"/api/layouts/{lid}")).status == 200
     assert (await bob.request("PATCH", f"/api/layouts/{lid}", json={"name": "Mine now"})).status == 403

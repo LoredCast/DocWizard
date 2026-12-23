@@ -281,6 +281,7 @@ def register(app) -> None:
         if new["require_email_verification"] and not app.mail.enabled:
             return await settings_page(req, 400, error="Set up mail first: confirmation links are sent by email.")
         new["require_totp_for_admins"] = form.get("require_totp_for_admins") == "1"
+        new["user_template_installs"] = form.get("user_template_installs") == "1"
         try:
             new["min_password_length"] = max(8, min(128, int(form.get("min_password_length", "12"))))
         except ValueError:

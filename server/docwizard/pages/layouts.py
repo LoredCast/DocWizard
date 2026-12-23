@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..api.layouts import _get, can_edit, can_uninstall
+from ..api.layouts import _get, can_edit, can_install, can_uninstall
 from ..http.request import Request
 from ..http.response import Response
 from ..render.fields import shown_keys
@@ -27,6 +27,7 @@ def register(app) -> None:
                         owners=owners, styles=style_labels(), default_layout=app.policy("default_layout"),
                         names={lay.id: lay.name for lay in app.layouts.list()},
                         can_edit=lambda lay: can_edit(req, lay),
+                        can_install=can_install(app, req),
                         can_uninstall=lambda lay: can_uninstall(req, lay),
                         allow_latex=app.cfg.render.allow_latex,
                         field_keys=shown_keys)

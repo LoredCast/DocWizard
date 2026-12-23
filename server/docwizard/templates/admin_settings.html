@@ -28,6 +28,8 @@
   <label>{{ _("Default layout") }}
     <select name="default_layout">{% for l in layouts %}<option value="{{ l.id }}" {% if values.default_layout == l.id %}selected{% endif %}>{{ l.name }}</option>{% endfor %}</select>
   </label>
+  <label class="choice"><input type="checkbox" name="user_template_installs" value="1" {% if values.user_template_installs %}checked{% endif %}> {{ _("Everyone can install LaTeX templates from latextemplates.com") }}</label>
+  <p class="muted">{{ _("An installed template is available to everyone on this server. Otherwise only admins can install them.") }}</p>
   <h2>{{ _("Outbound requests") }}</h2>
   <label>{{ _("Private hosts and networks DocWizard may connect to, one per line") }}
     <textarea name="allow_private_outbound" rows="3" placeholder="nextcloud.lan&#10;10.0.0.0/8">{{ values.allow_private_outbound|join("\n") }}</textarea>

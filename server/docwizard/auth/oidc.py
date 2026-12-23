@@ -21,6 +21,7 @@ from . import jwt
 
 DISCOVERY_TTL = 3600
 FLOW_TTL = 600
+MAX_PENDING = 10_000  # logins started and not finished
 
 
 class OIDCError(Exception):
@@ -114,6 +115,8 @@ class Providers:
         now = time.time()
         for key in [k for k, p in self.pending.items() if now - p.created > FLOW_TTL]:
             del self.pending[key]
+        while len(self.pending) >= MAX_PENDING:
+            del self.pending[next(iter(self.pending))]  # the oldest
         verifier, challenge = pkce_pair()
         pending = Pending(provider.id, secrets.token_urlsafe(24), secrets.token_urlsafe(24), verifier, next_url,
                           link_user)

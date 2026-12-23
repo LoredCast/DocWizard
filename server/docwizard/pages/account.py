@@ -13,6 +13,8 @@ from ..http.response import Response, json_response, redirect
 from ..mail import MailError
 
 
+RECENT_LOGIN_SECONDS = 15 * 60  # what counts as a recent login where there is no password to ask for
+
 def safe_next(value: str | None) -> str:
     if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
         return "/"
@@ -40,6 +42,25 @@ def register(app) -> None:
         resp.set_cookie(cfg.cookie_name, token, max_age=idle, secure=cfg.secure_cookies)
 
     app.start_session = start_session
+
+    async def password_problem(req: Request, password: str) -> str | None:
+        """Check the account's own password again before a change in the settings. Limited like a
+        login, so a session someone left open can't be used to guess it."""
+        if not app.throttle.allow(f"settings:{req.user.id}", req.throttle_ip):
+            return "Too many attempts. Wait a few minutes and try again."
+        row = await app.db.read(lambda c: users.get_by_username(c, req.user.username))
+        if not await asyncio.to_thread(users.authenticate, row, password):
+            return "The current password is wrong."
+        return None
+
+    app.password_problem = password_problem
+
+    async def recently_logged_in(req: Request) -> bool:
+        """For accounts without a password: whether this session's login is a few minutes old."""
+        row = await app.db.fetchone("SELECT created_at FROM sessions WHERE token_hash = ?", (req.session.token_hash,))
+        return row is not None and time.time() - row["created_at"] <= RECENT_LOGIN_SECONDS
+
+    app.recently_logged_in = recently_logged_in
 
     async def login_page(req: Request) -> Response:
         if req.user:
@@ -116,10 +137,14 @@ def register(app) -> None:
             return register_form(req, 400, error=problem, **ctx)
         pw_hash = await asyncio.to_thread(passwords.hash_password, password)
 
+        # With mail, the account gets its address once the mailed link is used, and whether another
+        # account has it is only told to the address itself.
+        kept = None if app.mail.enabled else email
+
         def create(c):
-            if email is not None and users.email_taken(c, email):
+            if kept is not None and users.email_taken(c, kept):
                 raise ValueError("Another account uses this email address. Log in, or reset its password.")
-            uid = users.create(c, username, pw_hash, display_name=display_name, email=email)
+            uid = users.create(c, username, pw_hash, display_name=display_name, email=kept)
             c.execute("INSERT INTO audit_log(actor, action, meta_json) VALUES (?, 'user.register', ?)",
                       (f"user:{uid}", json.dumps({"email": email is not None})))
             return uid
@@ -139,6 +164,12 @@ def register(app) -> None:
         resp = redirect(target)
         await asyncio.to_thread(start_session, req, resp, user_id)
         return resp
+
+    async def pending_email(user_id: int) -> str | None:
+        """The address that waits for its confirmation link, also when the link has expired."""
+        row = await app.db.fetchone("SELECT pending_email FROM account_tokens WHERE user_id = ?"
+                                    " AND purpose = 'verify' AND used_at IS NULL", (user_id,))
+        return row["pending_email"] if row else None
 
     async def settings_page(req: Request) -> Response:
         return await render_settings(req, saved=req.query.get("saved"), error=None,
@@ -176,10 +207,7 @@ def register(app) -> None:
             "SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL", (req.user.id,)))["n"]
         ctx["has_password"] = (await app.db.fetchone(
             "SELECT password_hash IS NOT NULL AS p FROM users WHERE id = ?", (req.user.id,)))["p"]
-        pending = await app.db.fetchone(
-            "SELECT pending_email FROM account_tokens WHERE user_id = ? AND purpose = 'verify' AND used_at IS NULL"
-            " AND expires_at > ?", (req.user.id, time.time()))
-        ctx["email_pending"] = pending["pending_email"] if pending else None
+        ctx["email_pending"] = await pending_email(req.user.id)
         ctx.setdefault("email_error", None)
         ctx["mail"] = app.mail.enabled
         ctx["email_required"] = bool(app.policy("require_email_verification"))
@@ -249,9 +277,9 @@ def register(app) -> None:
     async def settings_password(req: Request) -> Response:
         form = await req.form()
         user = req.user
-        row = await app.db.read(lambda c: users.get_by_username(c, user.username))
-        if not await asyncio.to_thread(users.authenticate, row, form.get("current", "")):
-            return await render_settings(req, 400, saved=None, error="The current password is wrong.")
+        problem = await password_problem(req, form.get("current", ""))
+        if problem:
+            return await render_settings(req, 400, saved=None, error=problem)
         problem = passwords.check_policy(form.get("new", ""), app.policy("min_password_length"), user.username)
         if problem:
             return await render_settings(req, 400, saved=None, error=problem)
@@ -268,30 +296,35 @@ def register(app) -> None:
     async def settings_email(req: Request) -> Response:
         """Change, confirm again or remove the account's email address (§13.2).
 
-        With mail, a new address only replaces the old one once its link is used, so a typo
-        or someone else's address never takes over password resets."""
+        With mail, an address is only used once its link is, so a typo or someone else's address
+        never takes over password resets."""
         form = await req.form()
         user = req.user
         action = form.get("action", "change")
         if action == "resend":
-            if not user.email or user.email_verified:
+            email = await pending_email(user.id) or (None if user.email_verified else user.email)
+            if not email:
                 return redirect("/settings#email")
-            if not app.throttle.allow_register(req.throttle_ip, user.email):
+            if not app.throttle.allow_register(req.throttle_ip, email):
                 return await render_settings(req, 429, email_error="Too many attempts. Try again later.")
             try:
-                await app.mail_verify_link(user.id, user.email)
+                await app.mail_verify_link(user.id, email)
             except MailError as exc:
                 return await render_settings(req, 400, email_error=str(exc))
             return redirect("/settings?saved=email-sent#email")
         row = await app.db.read(lambda c: users.get_by_username(c, user.username))
-        if row["password_hash"] is not None and not await asyncio.to_thread(
-                users.authenticate, row, form.get("current", "")):
-            return await render_settings(req, 400, email_error="The current password is wrong.")
+        problem = await password_problem(req, form.get("current", "")) if row["password_hash"] is not None else None
+        if problem:
+            return await render_settings(req, 400, email_error=problem)
         if action == "remove":
             if app.policy("require_email_verification") and not user.is_admin:
                 return await render_settings(req, 400, email_error="This server needs an email address for every"
                                                                    " account.")
-            await app.db.write(lambda c: users.set_email(c, user.id, None, verified=False))
+            def remove(c):
+                users.set_email(c, user.id, None, verified=False)
+                c.execute("DELETE FROM account_tokens WHERE user_id = ? AND purpose = 'verify'", (user.id,))
+
+            await app.db.write(remove)
             return redirect("/settings?saved=email#email")
         try:
             email = users.clean_email(form.get("email", ""))
@@ -301,17 +334,14 @@ def register(app) -> None:
             return await render_settings(req, 400, email_error="Enter your email address.")
         if user.email and email.lower() == user.email.lower() and user.email_verified:
             return redirect("/settings#email")
-        if await app.db.read(lambda c: users.email_taken(c, email, exclude_user=user.id)):
-            return await render_settings(req, 400, email_error="Another account uses this email address.")
         if not app.mail.enabled:
+            if await app.db.read(lambda c: users.email_taken(c, email, exclude_user=user.id)):
+                return await render_settings(req, 400, email_error="Another account uses this email address.")
             # Nothing can confirm it; it is used for display only.
             await app.db.write(lambda c: users.set_email(c, user.id, email, verified=False))
             return redirect("/settings?saved=email#email")
         if not app.throttle.allow_register(req.throttle_ip, email):
             return await render_settings(req, 429, email_error="Too many attempts. Try again later.")
-        if not user.email:
-            # A first address is kept right away, unconfirmed, so the reminder can resend the link.
-            await app.db.write(lambda c: users.set_email(c, user.id, email, verified=False))
         try:
             await app.mail_verify_link(user.id, email)
         except MailError as exc:

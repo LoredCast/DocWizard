@@ -161,7 +161,7 @@ def register(app) -> None:
     async def new_project(req: Request) -> Response:
         form = await req.form()
         layout = form.get("layout") or app.policy("default_layout")
-        if not app.layouts.exists(layout):
+        if not app.layouts.usable(layout, req.user):
             layout = app.policy("default_layout")
         try:
             pid, main, main_path = await create_project_with_starter(
@@ -250,9 +250,9 @@ def register(app) -> None:
                 await activity.log(app, pid, "create", req, doc_id=doc_id, path=room.path)
                 return redirect(doc_url(pid, files.normalize(path)))
             if action == "layout":
-                await project_access(app, req, pid, "change_layout")
+                project, _ = await project_access(app, req, pid, "change_layout")
                 layout = form.get("layout", "")
-                if not app.layouts.exists(layout):
+                if layout != project["layout_id"] and not app.layouts.usable(layout, req.user):
                     raise ValueError("Unknown layout.")
                 await app.db.write(lambda c: svc.update_project(c, pid, layout_id=layout))
             elif action == "language":

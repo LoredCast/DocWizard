@@ -403,6 +403,12 @@ class Layouts:
         """Layouts someone can choose: built-in and shared ones, and their own."""
         return [lay for lay in self.list() if lay.owner is None or lay.shared or lay.owner == user_id]
 
+    def usable(self, lid: str, user) -> bool:
+        """Whether *user* (None for guests) may choose this layout; admins see private ones too."""
+        lay = self.layouts.get(lid)
+        return lay is not None and (lay.owner is None or lay.shared
+                                    or (user is not None and (lay.owner == user.id or user.is_admin)))
+
     def filters_approved(self, layout: Layout) -> bool:
         return not layout.filter_files() or layout.filters_hash() in self.approved_filters
 
