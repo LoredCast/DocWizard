@@ -195,6 +195,7 @@ class App:
                               " ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
                               (key, json.dumps(value)))
         self.settings[key] = value
+        self._ws_handler.recheck_soon()  # the guest settings apply to open editors too
 
     # -- secrets and outbound requests ------------------------------------
     @property
