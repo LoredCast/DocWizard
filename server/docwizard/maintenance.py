@@ -11,6 +11,7 @@ import time
 
 from . import activity
 from .logs import fields
+from .pages.lifecycle import prune_exports
 
 log = logging.getLogger("docwizard.maintenance")
 
@@ -41,6 +42,7 @@ class Maintenance:
         report = {**await self.purge_trash(), **await self.prune_rows()}
         report["notifications"] = await self.app.notifier.prune()
         report["blobs"] = await self.collect_blobs()
+        await asyncio.to_thread(prune_exports, self.app.cfg.private_cache_dir / "exports")
         log.info("maintenance", extra=fields(**report))
         return report
 
