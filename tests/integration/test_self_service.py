@@ -2,9 +2,11 @@
 
 import io
 import json
+import os
 import re
 import zipfile
 
+from docwizard.asgi import create_app
 from docwizard.pages.lifecycle import device_label
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project, open_editor
@@ -159,6 +161,27 @@ async def test_export_my_data(app, client):
     meta = json.loads(zf.read("account.json"))
     assert meta["account"]["username"] == "jane" and {p["role"] for p in meta["projects"]} == {"owner", "viewer"}
     assert "password_hash" not in json.dumps(meta) and "totp" not in json.dumps(meta)
+    # The zip stays out of the cache render jobs can read (§9.2), and housekeeping removes it.
+    exports = app.cfg.private_cache_dir / "exports"
+    assert app.cfg.private_cache_dir.stat().st_mode & 0o777 == 0o700
+    assert len(list(exports.iterdir())) == 1 and not list(app.cfg.cache_dir.rglob("*.zip"))
+    for path in exports.iterdir():
+        os.utime(path, (0, 0))
+    await app.maintenance.run_once()
+    assert not list(exports.iterdir())
+
+
+async def test_startup_clears_personal_files_from_the_shared_cache(cfg):
+    for name in ("exports", "zotero-files/1"):
+        (cfg.cache_dir / name).mkdir(parents=True)
+        (cfg.cache_dir / name / "old").write_text("personal")
+    app = create_app(cfg)
+    await app.startup()
+    try:
+        assert {p.name for p in cfg.cache_dir.iterdir()} == {"layouts", "layout-drafts"}
+        assert all(p.stat().st_mode & 0o777 == 0o711 for p in cfg.cache_dir.iterdir())
+    finally:
+        await app.shutdown()
 
 
 async def test_delete_account(app, client):

@@ -179,8 +179,8 @@ def register(app) -> None:
         meta = {"exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "server": cfg.server.public_url,
                 "account": account, "projects": projects, "comments": comments, "logins": identities,
                 "citation_libraries": libraries, "custom_layouts": layouts}
-        out_dir = cfg.cache_dir / "exports"
-        await asyncio.to_thread(_prune_exports, out_dir)
+        out_dir = cfg.private_cache_dir / "exports"
+        await asyncio.to_thread(prune_exports, out_dir)
         target = out_dir / f"{secrets.token_hex(12)}.zip"
         out_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -278,7 +278,7 @@ def register(app) -> None:
     r.add("POST", "/settings/delete-account", delete_account, totp_exempt=True)
 
 
-def _prune_exports(folder: Path) -> None:
+def prune_exports(folder: Path) -> None:
     """Exports are files so big accounts don't fill memory; they go after an hour."""
     if not folder.is_dir():
         return

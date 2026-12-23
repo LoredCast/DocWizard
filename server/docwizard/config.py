@@ -207,6 +207,12 @@ class Config:
         return Path(self.server.cache_dir)
 
     @property
+    def private_cache_dir(self) -> Path:
+        """Cached files that belong to someone: account exports and Zotero attachments. Render jobs
+        can read everything in cache_dir, so these live with the app's data instead (§9.2)."""
+        return self.data_dir / "private-cache"
+
+    @property
     def db_path(self) -> Path:
         return self.data_dir / "docwizard.db"
 
