@@ -53,6 +53,7 @@ class SecurityConfig:
     secret_key_file: str = ""
     allow_private_outbound: list[str] = field(default_factory=list)
     session_idle_days: int = 14
+    session_max_days: int = 30  # then a new login is needed, however much the session is used
     guest_session_hours: int = 24
     # An optional anti-bot challenge on registration and password reset (§13.2): "turnstile"
     # (Cloudflare) or "hcaptcha", checked on the server with captcha_secret. Empty: off.
@@ -66,7 +67,7 @@ class AccountsConfig:
     registration: str = "closed"  # open | invite | oidc-only | closed (invite: admins invite people)
     guests: bool = True
     guest_max_role: str = "editor"
-    require_totp_for_admins: bool = False
+    require_totp_for_admins: bool = True
     min_password_length: int = 12
     # Registration asks for an email address, and publishing, sync and Zotero wait until it is
     # confirmed through a mailed link (§13.2). Needs [smtp].
@@ -94,6 +95,9 @@ class RenderConfig:
     latex_daily_limit: int = 0  # LaTeX builds per person per day; 0: no limit
     # LaTeX for projects whose owner has no users.allow_latex setting of their own.
     allow_latex: bool = True
+    # Whether everyone may install templates from latextemplates.com, or only admins. An installed
+    # template is there for the whole server.
+    user_template_installs: bool = False
 
 
 @dataclass

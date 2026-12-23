@@ -1808,5 +1808,13 @@
  "No templates match.": "Aucun modèle ne correspond.",
  "Showing {shown} of {total} templates": "Affichage de {shown} sur {total} modèles",
  "1 template": "1 modèle",
- "{n} templates": "{n} modèles"
+ "{n} templates": "{n} modèles",
+ "Everyone can install LaTeX templates from latextemplates.com": "Tout le monde peut installer des modèles LaTeX de latextemplates.com",
+ "An installed template is available to everyone on this server. Otherwise only admins can install them.": "Un modèle installé est disponible pour tout le monde sur ce serveur. Sinon, seuls les admins peuvent en installer.",
+ "Only admins can install templates on this server.": "Seuls les admins peuvent installer des modèles sur ce serveur.",
+ "On this server only admins install templates. Ask one for the template you need.": "Sur ce serveur, seuls les admins installent des modèles. Demandez-leur celui dont vous avez besoin.",
+ "Two-step login is on already. Turn it off first.": "La connexion en deux étapes est déjà activée. Désactivez-la d’abord.",
+ "Confirm that it's you, then link the login.": "Confirmez que c’est bien vous, puis liez la connexion.",
+ "Log out and in again, then link the login within 15 minutes.": "Déconnectez-vous puis reconnectez-vous, puis liez la connexion dans les 15 minutes.",
+ "You're being taken to {provider}.": "Vous allez être redirigé vers {provider}."
 }

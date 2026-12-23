@@ -1808,5 +1808,13 @@
  "No templates match.": "No hay plantillas que coincidan.",
  "Showing {shown} of {total} templates": "Mostrando {shown} de {total} plantillas",
  "1 template": "1 plantilla",
- "{n} templates": "{n} plantillas"
+ "{n} templates": "{n} plantillas",
+ "Everyone can install LaTeX templates from latextemplates.com": "Todos pueden instalar plantillas de LaTeX de latextemplates.com",
+ "An installed template is available to everyone on this server. Otherwise only admins can install them.": "Una plantilla instalada está disponible para todos en este servidor. Si no, solo los administradores pueden instalarlas.",
+ "Only admins can install templates on this server.": "En este servidor solo los administradores pueden instalar plantillas.",
+ "On this server only admins install templates. Ask one for the template you need.": "En este servidor solo los administradores instalan plantillas. Pide a uno la plantilla que necesites.",
+ "Two-step login is on already. Turn it off first.": "El inicio de sesión en dos pasos ya está activado. Desactívalo primero.",
+ "Confirm that it's you, then link the login.": "Confirma que eres tú y después vincula el inicio de sesión.",
+ "Log out and in again, then link the login within 15 minutes.": "Cierra sesión y vuelve a iniciarla; después vincula el inicio de sesión en menos de 15 minutos.",
+ "You're being taken to {provider}.": "Te estamos llevando a {provider}."
 }

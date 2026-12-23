@@ -1809,5 +1809,13 @@
  "No templates match.": "Keine passenden Vorlagen gefunden.",
  "Showing {shown} of {total} templates": "{shown} von {total} Vorlagen angezeigt",
  "1 template": "1 Vorlage",
- "{n} templates": "{n} Vorlagen"
+ "{n} templates": "{n} Vorlagen",
+ "Everyone can install LaTeX templates from latextemplates.com": "Alle können LaTeX-Vorlagen von latextemplates.com installieren",
+ "An installed template is available to everyone on this server. Otherwise only admins can install them.": "Eine installierte Vorlage steht allen auf diesem Server zur Verfügung. Sonst können nur Admins sie installieren.",
+ "Only admins can install templates on this server.": "Auf diesem Server können nur Admins Vorlagen installieren.",
+ "On this server only admins install templates. Ask one for the template you need.": "Auf diesem Server installieren nur Admins Vorlagen. Bitte sie um die Vorlage, die du brauchst.",
+ "Two-step login is on already. Turn it off first.": "Die Anmeldung in zwei Schritten ist schon an. Schalte sie zuerst aus.",
+ "Confirm that it's you, then link the login.": "Bestätige, dass du es bist, und verknüpfe dann die Anmeldung.",
+ "Log out and in again, then link the login within 15 minutes.": "Melde dich ab und wieder an und verknüpfe die Anmeldung dann innerhalb von 15 Minuten.",
+ "You're being taken to {provider}.": "Du wirst zu {provider} weitergeleitet."
 }

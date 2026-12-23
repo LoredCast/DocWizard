@@ -131,6 +131,7 @@ class App:
     POLICY_KEYS = {"registration": "accounts", "guests": "accounts", "guest_max_role": "accounts",
                    "require_totp_for_admins": "accounts", "require_email_verification": "accounts",
                    "min_password_length": "accounts", "default_layout": "render",
+                   "user_template_installs": "render",
                    "allow_private_outbound": "security"}
 
     def policy(self, key: str):
@@ -219,6 +220,11 @@ class App:
 
     def on_shutdown(self, fn) -> None:
         self._shutdown_hooks.append(fn)
+
+    def background(self, coro, name: str) -> None:
+        """Finish *coro* after the response, so that how long it takes says nothing to the client."""
+        task = self.spawn(coro, name)
+        task.add_done_callback(lambda t: t in self._tasks and self._tasks.remove(t))
 
     def spawn(self, coro, name: str) -> asyncio.Task:
         task = asyncio.create_task(coro, name=name)
@@ -339,7 +345,8 @@ class App:
         if sessions.needs_touch(sess):
             idle = (self.cfg.security.session_idle_days * 86400 if sess.user_id is not None
                     else self.cfg.security.guest_session_hours * 3600)
-            await self.db.write(lambda c: sessions.touch(c, sess, idle))
+            longest = self.cfg.security.session_max_days * 86400
+            await self.db.write(lambda c: sessions.touch(c, sess, idle, longest))
 
     async def handle_http(self, scope, receive, send) -> None:
         start = time.monotonic()

@@ -219,6 +219,16 @@ async def test_install_create_project_and_uninstall(app, client, fake_site):
     bob = Client(app)
     await bob.login("bob", "correct horse battery")
 
+    # Only admins install, unless an admin opens it up: a template is there for the whole server.
+    catalog = (await alice.get("/api/layouts/catalog")).json()
+    assert catalog["total"] == 3 and catalog["canInstall"] is False
+    r = await alice.post("/api/layouts/catalog/install", json={"slug": "deedy-resume"})
+    assert r.status == 403 and "Only admins" in r.json()["error"]["message"]
+    assert "only admins install templates" in (await alice.get("/layouts")).text
+    assert (await client.get("/api/layouts/catalog")).json()["canInstall"] is True
+    await app.set_setting("user_template_installs", True)
+    assert (await alice.get("/api/layouts/catalog")).json()["canInstall"] is True
+
     # Alice installs Deedy Resume in one click.
     r = await alice.post("/api/layouts/catalog/install", json={"slug": "deedy-resume"})
     assert r.status == 201

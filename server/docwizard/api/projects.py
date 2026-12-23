@@ -219,8 +219,8 @@ def register(app) -> None:
 
     async def create_project(req: Request) -> Response:
         body = await req.json_object()
-        layout = body.get("layout") or app.policy("default_layout")
-        if not app.layouts.exists(layout):
+        layout = str(body.get("layout") or app.policy("default_layout"))
+        if not app.layouts.usable(layout, req.user):
             raise bad_request("Unknown layout.")
         try:
             pid, main, main_path = await create_project_with_starter(
@@ -265,7 +265,7 @@ def register(app) -> None:
             permissions.require(role, "manage_members")
             kwargs["name"] = str(body["name"])
         if "layout" in body:
-            if not app.layouts.exists(str(body["layout"])):
+            if str(body["layout"]) != project["layout_id"] and not app.layouts.usable(str(body["layout"]), req.user):
                 raise bad_request("Unknown layout.")
             kwargs["layout_id"] = str(body["layout"])
         if "layoutOptions" in body:

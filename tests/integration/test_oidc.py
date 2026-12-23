@@ -1,5 +1,6 @@
 """OIDC login (§13.4) against a fake provider."""
 
+import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -31,8 +32,16 @@ async def oapp(cfg, op):
     await app.shutdown()
 
 
+async def confirm(client, **form):
+    csrf = re.search(r'name="_csrf" value="([^"]+)"', (await client.get("/settings")).text).group(1)
+    return await client.post("/settings/identities/link", form={"_csrf": csrf, "provider": "kc", **form})
+
+
 async def login(app, op, client=None, sub="u-1", next_url="/", link=False, **claims):
     client = client or Client(app)
+    if link:
+        r = await confirm(client, password="correct horse battery")
+        assert r.status == 200 and r.header("refresh") == "0; url=/login/oidc/kc?link=1", r.text
     r = await client.get(f"/login/oidc/kc?next={next_url}" + ("&link=1" if link else ""))
     assert r.status == 303, r.text
     auth = urlsplit(r.header("location"))
@@ -88,8 +97,17 @@ async def test_linking_an_existing_account(oapp, op):
     await jane.login("jane", "correct horse battery")
     page = await jane.get("/settings")
     assert "Link University login" in page.text
+    # A session alone isn't enough: the password is asked for again, and each confirmation counts once.
+    r = await jane.get("/login/oidc/kc?link=1")
+    assert r.header("location").startswith("/settings?error=Confirm")
+    r = await confirm(jane, password="wrong")
+    assert r.status == 400 and "current password is wrong" in r.text
+    r = await jane.get("/login/oidc/kc?link=1")
+    assert r.header("location").startswith("/settings?error=Confirm")
     _, r = await login(oapp, op, client=jane, link=True, sub="u-jane", groups=["staff"])
     assert r.header("location").startswith("/settings?saved=linked")
+    r = await jane.get("/login/oidc/kc?link=1")
+    assert r.header("location").startswith("/settings?error=Confirm")
     fresh, _ = await login(oapp, op, sub="u-jane", groups=["staff"])
     assert (await fresh.get("/api/me")).json()["user"]["username"] == "jane"
     # Logging out of an OIDC session continues at the provider.
@@ -97,6 +115,23 @@ async def test_linking_an_existing_account(oapp, op):
     fresh.csrf = me["csrf"]
     r = await fresh.post("/logout", form={"_csrf": me["csrf"]})
     assert r.header("location").startswith(op.issuer + "/logout?")
+
+
+async def test_linking_without_a_password_needs_a_recent_login(oapp, op):
+    client, _ = await login(oapp, op, groups=["staff"])
+    assert (await confirm(client)).status == 200
+    await oapp.db.execute("UPDATE sessions SET created_at = created_at - 3600")
+    r = await confirm(client)
+    assert r.status == 400 and "Log out and in again" in r.text
+
+
+async def test_unfinished_logins_are_limited(oapp, op, monkeypatch):
+    from docwizard.auth import oidc
+
+    monkeypatch.setattr(oidc, "MAX_PENDING", 5)
+    for _ in range(12):
+        await Client(oapp).get("/login/oidc/kc")
+    assert len(oapp.oidc.pending) == 5
 
 
 async def test_bad_tokens_are_refused(oapp, op):
