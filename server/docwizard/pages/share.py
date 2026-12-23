@@ -71,7 +71,7 @@ def register(app) -> None:
         if not app.policy("guests"):
             return app.page(req, "share.html", 403, error="Guest access is turned off. Log in to open this project.",
                             **ctx)
-        if not app.throttle.per_ip.allow("share:" + req.client_ip):
+        if not app.throttle.per_ip.allow("share:" + req.throttle_ip):
             return app.page(req, "share.html", 429, error="Too many attempts. Wait a few minutes and try again.",
                             **ctx)
         if link["password_hash"]:

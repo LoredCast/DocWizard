@@ -17,6 +17,8 @@ services:
       - render-cache:/var/lib/docwizard-cache
       - run:/run/docwizard
       - ./docwizard.toml:/etc/docwizard/docwizard.toml:ro
+    environment:
+      DOCWIZARD_SERVER_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
     depends_on: [worker]
 
   worker:
@@ -44,6 +46,8 @@ services:
       - "${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
       - "${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
     environment:
+      # Your outer proxies, whose X-Forwarded-For counts. Add their addresses if they aren't private,
+      # e.g. "private_ranges 203.0.113.0/24"; otherwise everyone behind them shares one login limit.
       DOCWIZARD_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
       DOCWIZARD_PUBLIC_ROBOTS: ${DOCWIZARD_PUBLIC_ROBOTS:-all} # "noindex, nofollow" keeps public sites out of search engines
     volumes:

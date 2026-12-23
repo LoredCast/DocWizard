@@ -11,6 +11,8 @@ publish_dir = "/var/lib/docwizard-publish"
 jobs_dir = "/var/lib/docwizard-jobs"
 cache_dir = "/var/lib/docwizard-cache"
 serve_static = false                              # the proxy serves /static/
+# trusted_proxies = "private_ranges"              # proxies whose X-Forwarded-For counts; Compose sets it from
+#                                                 # DOCWIZARD_TRUSTED_PROXIES
 # index_public_sites = false                      # keep public publications out of search engines; also set
 #                                                 # DOCWIZARD_PUBLIC_ROBOTS="noindex, nofollow" for the proxy
 

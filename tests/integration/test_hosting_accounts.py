@@ -200,3 +200,11 @@ def test_config_files_from_older_releases_still_load(tmp_path):
         assert "smtp" in str(exc)
     else:
         raise AssertionError("require_email_verification without [smtp] should not load")
+
+
+async def test_login_limit_holds_against_made_up_addresses(app):
+    """The outer proxy appends to X-Forwarded-For, so an attacker controls what comes first (§7.2)."""
+    cl = Client(app)
+    statuses = [(await cl.post("/login", form={"username": f"user{i}", "password": "x"}, headers={
+        "x-forwarded-for": f"6.6.6.{i}, 203.0.113.9, 172.18.0.1"})).status for i in range(31)]
+    assert statuses[:30] == [400] * 30 and statuses[30] == 429
