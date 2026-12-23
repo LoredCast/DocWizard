@@ -42,6 +42,13 @@ ALLOWED_TOOLS = {"pandoc", "typst", "latexmk"}
 JOB_ID = re.compile(r"^j_[0-9a-f]{32}$")
 PR_SET_NO_NEW_PRIVS = 38
 MAX_DIAG = 50
+MAX_MESSAGE = 2000  # characters of one diagnostic
+# How much of a tool's output is kept for the diagnostics: the end, where TeX says why it stopped.
+MAX_OUTPUT = 4_000_000
+# RLIMIT_FSIZE caps one file. What a whole job writes is measured this often (seconds).
+DISK_INTERVAL = 2.0
+# Where a job can write besides its own directory.
+SHARED_TMP = ("/tmp", "/dev/shm")
 # Job directories older than this at startup belong to jobs a restart interrupted.
 ORPHAN_AGE = 60
 # kpathsea settings for TeX (§9.6), in a texmf.cnf of the job's own that kpathsea reads before the
@@ -62,6 +69,55 @@ for base, dirs, files in os.walk(root):
             if target != root and not target.startswith(root + os.sep):
                 os.unlink(path)
                 print(os.path.relpath(path, root))
+"""
+# Bytes on disk that belong to a job, measured as the job's user, because the supervisor can't look into
+# its directories: the job directory, the user's files in /tmp and /dev/shm, and files that are deleted
+# but still open.
+MEASURE_DISK = """
+import os, sys
+uid, total, seen = os.getuid(), 0, set()
+
+def add(st):
+    global total
+    if (st.st_dev, st.st_ino) not in seen:
+        seen.add((st.st_dev, st.st_ino))
+        total += st.st_blocks * 512
+
+def walk(path, own):
+    try:
+        entries = list(os.scandir(path))
+    except PermissionError:
+        try:
+            os.chmod(path, 0o700)
+            entries = list(os.scandir(path))
+        except OSError:
+            return
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            st = entry.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        if own and st.st_uid != uid:
+            continue
+        add(st)
+        if entry.is_dir(follow_symlinks=False):
+            folders.append((entry.path, own))
+
+folders = [(sys.argv[1], False)] + [(p, True) for p in sys.argv[2:]]
+while folders:
+    walk(*folders.pop())
+if len(sys.argv) > 2:
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            for fd in os.listdir(f"/proc/{pid}/fd"):
+                st = os.stat(f"/proc/{pid}/fd/{fd}")
+                if st.st_nlink == 0:
+                    add(st)
+        except OSError:
+            pass
+print(total)
 """
 # Upstream pandoc embeds lpeg; distro packages that exclude it load lpeg.so and re.lua via LUA_*PATH.
 _SYS_LUA_RE = "/usr/share/lua/5.4/re.lua"
@@ -143,22 +199,6 @@ def _chown_tree(path: Path | str, uid: int, gid: int) -> None:
     os.lchown(path, uid, gid)
 
 
-def _write_into(path: Path, data: bytes, uid: int | None) -> None:
-    """Write a file into a job directory, which the supervisor may not own."""
-    if uid is None:
-        path.write_bytes(data)
-        return
-    parent = path.parent
-    os.lchown(parent, 0, 0)
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.lchown(path, uid, uid)
-    finally:
-        os.lchown(parent, uid, uid)
-
-
 def _kill_user(uid: int) -> None:
     """Kill every process of *uid*: become that user and signal -1."""
     try:
@@ -216,15 +256,42 @@ def _links_out(folder: str) -> bool:
 
 
 def _clean_tmp(uid: int) -> None:
-    for entry in Path("/tmp").iterdir():
+    for folder in SHARED_TMP:
         try:
-            if entry.lstat().st_uid == uid:
-                if entry.is_dir() and not entry.is_symlink():
-                    shutil.rmtree(entry, ignore_errors=True)
-                else:
-                    entry.unlink(missing_ok=True)
+            entries = list(os.scandir(folder))
         except OSError:
-            pass
+            continue
+        for entry in entries:
+            try:
+                if entry.stat(follow_symlinks=False).st_uid != uid:
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    _remove_tree(Path(entry.path), True)
+                else:
+                    os.unlink(entry.path)
+            except OSError:
+                pass
+
+
+def _disk_used(job_dir: Path, uid: int | None) -> int | None:
+    """Bytes the job has on disk; None when they can't be counted in time."""
+    shared, user = ([], {}) if uid is None else (SHARED_TMP, {"user": uid, "group": uid, "extra_groups": []})
+    try:
+        res = subprocess.run([sys.executable, "-I", "-c", MEASURE_DISK, str(job_dir), *shared],
+                             capture_output=True, text=True, timeout=10, **user)
+        return int(res.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+async def _tail(stream: asyncio.StreamReader) -> bytes:
+    """Read *stream* to its end, keeping the last MAX_OUTPUT bytes."""
+    kept = bytearray()
+    while chunk := await stream.read(1 << 16):
+        kept += chunk
+        if len(kept) > 2 * MAX_OUTPUT:
+            del kept[:-MAX_OUTPUT]
+    return bytes(kept[-MAX_OUTPUT:])
 
 
 _TYPST_ERR = re.compile(r"^(error|warning): (.+)$")
@@ -277,6 +344,8 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
                 continue
             severity = "warning" if text.startswith("[WARNING]") else "error"
             diags.append({"tool": tool, "severity": severity, "message": text.removeprefix("[WARNING] ")})
+    for d in diags[:MAX_DIAG]:
+        d["message"] = d["message"][:MAX_MESSAGE]
     return diags[:MAX_DIAG]
 
 
@@ -403,21 +472,24 @@ class Worker:
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 preexec_fn=_make_preexec(uid, uid, limits, cwd), close_fds=True)
             self.running[job_id] = proc
+            output = asyncio.gather(_tail(proc.stdout), _tail(proc.stderr), proc.wait())
+            disk = asyncio.create_task(self._watch_disk(job_dir, uid, limits))
             try:
-                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=remaining)
-            except asyncio.TimeoutError:
+                done, _ = await asyncio.wait({output, disk}, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                disk.cancel()
+            if output not in done:
                 _killpg(proc)
                 await proc.wait()
+                output.cancel()
+                if disk in done:
+                    return {"done": job_id, "status": "error", "diagnostics": diagnostics + [
+                        {"severity": "error", "message": disk.result()}]}
                 return {"done": job_id, "status": "timeout", "diagnostics": diagnostics + [
                     {"severity": "error", "message": f"The render took longer than {int(wall)} s and was stopped."}]}
+            stdout, stderr, _ = output.result()
             if job_id in self.cancelled:
                 return {"done": job_id, "status": "cancelled", "diagnostics": []}
-            if step.get("stdout"):
-                rel = Path(step["stdout"])
-                if rel.is_absolute() or ".." in rel.parts:
-                    return {"done": job_id, "status": "error",
-                            "diagnostics": [{"severity": "error", "message": "bad output path"}]}
-                _write_into(job_dir / rel, stdout, uid)
             text = stderr.decode("utf-8", "replace")
             if tool == "latexmk":  # TeX reports errors on stdout
                 text = stdout.decode("utf-8", "replace") + "\n" + text
@@ -428,6 +500,25 @@ class Worker:
                                         "message": f"{tool} failed with exit code {proc.returncode}"})
                 return {"done": job_id, "status": "error", "diagnostics": diagnostics[:MAX_DIAG]}
         return {"done": job_id, "status": "ok", "diagnostics": diagnostics[:MAX_DIAG]}
+
+    async def _watch_disk(self, job_dir: Path, uid: int | None, limits: dict) -> str:
+        """Returns, with the reason, once the job has written more than it may. The first count is
+        what the job was given."""
+        allowed = int(limits.get("disk_mb", 2048))
+        start, failed = None, 0
+        while True:
+            used = await asyncio.to_thread(_disk_used, job_dir, uid)
+            if used is None:
+                # Too many files to count in time, or the job stops the count.
+                failed += 1
+                if failed == 3:
+                    return "The render was stopped: the files it writes can't be counted."
+            else:
+                failed = 0
+                start = used if start is None else start
+                if used - start > allowed * 1024 * 1024:
+                    return f"The render wrote more than {allowed} MB and was stopped."
+            await asyncio.sleep(DISK_INTERVAL)
 
     def _check_typst(self, job_dir: Path, cwd: Path, args: list[str]) -> str | None:
         """Typst reads only inside its --root, which must be in the job, and fonts from the job, the
