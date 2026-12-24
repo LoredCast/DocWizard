@@ -276,7 +276,7 @@ export class SheetView {
       } }, el("span", {}, t({ SUM: "Sum", AVERAGE: "Average", MIN: "Minimum", MAX: "Maximum", COUNT: "Count" }[f])),
     el("span", { class: "muted dw-menu-hint" }, `=${f}(${ref})`)));
     this.pop.open({ anchor, label: t("Formula"), content: el("div", { class: "actions-list dw-insert-menu", role: "menu" },
-      items, el("p", { class: "muted hint" }, t("Or type = and a formula into any cell, such as =B2*1.19 or =AVERAGE(B2:B9).")))) });
+      items, el("p", { class: "muted hint" }, t("Or type = and a formula into any cell, such as =B2*1.19 or =AVERAGE(B2:B9)."))) });
   }
 
   // -- Clipboard --------------------------------------------------------------------
