@@ -142,12 +142,17 @@ function dressed(field, tex, view, ctx) {
   field.after(node);
 }
 
-// Focus for a widget that is about to be drawn: { selector } within the block at a position.
-let wantFocus = null;
+// Runs *find* right away, so nothing typed meanwhile gets lost; once more after the next frame when
+// the block wasn't drawn yet (*find* says whether it was).
+let drawing = 0;
+function onceDrawn(find) {
+  const mine = ++drawing;
+  if (!find()) requestAnimationFrame(() => { if (mine === drawing) find(); });
+}
+
+// Focus for a widget that was just put in: the field *selector* within the block at a position.
 export function focusWidget(view, pos, selector) {
-  wantFocus = { pos, selector };
-  requestAnimationFrame(() => {
-    if (!wantFocus) return;
+  onceDrawn(() => {
     for (const node of view.contentDOM.querySelectorAll("[data-latex-block]")) {
       const at = view.posAtDOM(node);
       if (Math.abs(at - pos) > 1) continue;
@@ -155,8 +160,9 @@ export function focusWidget(view, pos, selector) {
       if (field?.hidden) node.querySelector(".cm-latex-dressed")?.click();
       field?.focus();
       field?.select?.();
+      return Boolean(field);
     }
-    wantFocus = null;
+    return false;
   });
 }
 
@@ -559,12 +565,14 @@ class TableWidget extends WidgetType {
     const { changes, then } = run(parsed(view.state.doc).text, now.table, at);
     if (!changes) return;
     view.dispatch({ changes, userEvent: "input" });
-    requestAnimationFrame(() => {
+    onceDrawn(() => {
       for (const node of view.contentDOM.querySelectorAll('[data-latex-block="table"]')) {
         if (Math.abs(view.posAtDOM(node) - now.from) > 2) continue;
         const td = node.querySelector(`td[data-r="${then[0]}"][data-c="${then[1]}"]`) ?? node.querySelector("td[data-r]");
         if (td) node.widget.edit(view, node, td);
+        return Boolean(td);
       }
+      return false;
     });
   }
   code(view, dom) {

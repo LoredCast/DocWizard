@@ -115,14 +115,25 @@ describe("LaTeX documents", () => {
     await line("Start.").click();
     await page.keyboard.press("End");
     await page.locator('[data-cmd="table"]').click();
+    // On a slow computer the next frame takes a while; what is typed before it must not get lost.
+    const frames = (ms) => page.evaluate((wait) => {
+      window.realFrame ??= window.requestAnimationFrame;
+      window.requestAnimationFrame = wait ? (f) => setTimeout(() => window.realFrame.call(window, f), wait) : window.realFrame;
+    }, ms);
+    await frames(400);
     await page.locator('.dw-grid-cell[data-r="2"][data-c="2"]').click();
     await page.keyboard.type("Sales");
+    await frames(0);
     await page.locator('.cm-latex-table td[data-r="1"][data-c="0"]').click();
     await page.keyboard.type("Pens & ink");
     await page.keyboard.press("Tab");
     await page.keyboard.type("12");
+    await frames(400);
+    await page.keyboard.press("Tab"); // past the last cell: a new row
+    await page.keyboard.type("Rulers");
+    await frames(0);
     await page.keyboard.press("Escape");
-    const text = await savedAs("table.tex", (s) => /Pens \\& ink\s*&\s*12/.test(s), "the cells");
+    const text = await savedAs("table.tex", (s) => /Pens \\& ink\s*&\s*12\s*\\\\\s*Rulers\s*&/.test(s), "the cells");
     assert.ok(text.includes("\\caption{Sales}") && text.includes("\\usepackage{booktabs}"), text);
     // Clicks land on the line under the pointer, also below a table.
     await line("Start.").click();
