@@ -2,6 +2,7 @@
 {% block actions %}<form action="/search" method="get" role="search" class="inline"><input type="search" name="q" placeholder="{{ _('Search…') }}" aria-label="{{ _('Search your documents') }}" class="toolbar-search"></form>
 <button type="button" class="home-import" data-import-word title="{{ _('Open a Word file as a new document, with its comments and tracked changes') }}">{{ _("Import Word") }}</button>
 <button type="button" class="primary" data-open-dialog="new-project">{{ _("New project") }}</button>{% endblock %}
+{% block main_class %}content home{% endblock %}
 {% block content %}
 {% if error %}<p class="error pad" role="alert">{{ _(error) }}</p>{% endif %}
 {% if verify == "sent" %}<p class="pad" role="status">{{ _("Welcome! We sent you a link to confirm your email address.") }}</p>
@@ -12,15 +13,46 @@
 <h2 class="pad">{{ _("For you") }} <a class="muted" href="/notifications">{{ _("All notifications") }}</a></h2>
 <ul class="plain pad inbox">
   {% for n in inbox %}
-  <li><a href="{{ doc_url(n.project_id, n.path) }}#comment-{{ n.thread_id }}"><strong>{{ n.actor }}</strong> {{ _("mentioned you") if n.kind == "mention" else (_("replied") if n.kind == "reply" else _("decided on a suggestion")) }} · {{ n.path }}</a>
+  <li><a href="{{ doc_url(n.project_id, n.path) }}#comment-{{ n.thread_id }}"><strong>{{ n.actor }}</strong> {{ _("mentioned you") if n.kind == "mention" else (_("replied") if n.kind == "reply" else _("decided on a suggestion")) }} <span class="gap">{{ n.path }}</span></a>
     <span class="spacer muted">“{{ n.excerpt }}”</span><span class="muted" title="{{ n.created_at }}">{{ n.created_at|reltime }}</span></li>
   {% endfor %}
 </ul>
 {% endif %}
+<h2 class="pad">{{ _("Recent") }}{% if more_recent %} <a href="{{ recent_all_url }}" id="recent-all">{{ _("Show all") }}</a>{% endif %}</h2>
+<script type="application/json" id="recent-data">{{ recent_json|safe }}</script>
+{% if shown_recent %}
+<div class="table-wrap">
+<table class="home-list" id="recent-table">
+  <thead><tr><th>{{ _("Name") }}</th><th class="opt">{{ _("Project") }}</th><th class="opt">{{ _("Opened") }}</th><th class="num opt">{{ _("Size") }}</th><th class="act"><span class="visually-hidden">{{ _("Pin") }}</span></th></tr></thead>
+  <tbody>
+  {% for d in recent %}
+  <tr data-href="{{ doc_url(d.project_id, d.path) }}" data-project="{{ d.project_id }}"{% if d.hidden %} hidden{% endif %}>
+    <td class="name"><span class="row-name"><a href="{{ doc_url(d.project_id, d.path) }}" title="{{ d.path }}">{% if d.pinned %}★ {% endif %}{{ d.path }}</a></span>
+      <span class="row-sub"><span>{{ d.project }}</span><span>{{ d.opened_at|reltime }}</span>{% if d.size is not none %}<span>{{ d.size|filesize }}</span>{% endif %}</span></td>
+    <td class="opt clip" title="{{ d.project }}">{{ d.project }}</td>
+    <td class="opt" title="{{ d.opened_at }}">{{ d.opened_at|reltime }}</td>
+    <td class="num opt">{{ d.size|filesize }}</td>
+    <td class="num act">
+      <form method="post" action="/d/{{ d.id }}/pin" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="pinned" value="{{ "0" if d.pinned else "1" }}">
+        <button type="submit" class="link">{{ _("Unpin") if d.pinned else _("Pin") }}</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="pad muted">{{ _("Documents you open appear here.") }}</p>
+{% endif %}
+<div class="list-head pad">
+<h2 id="projects-heading">{{ _("Archived projects") if show_archived else _("Projects") }}</h2>
 {% if projects %}
 {# Organizing (§6.2): a GET form without JavaScript; home.js filters as people type. #}
-<form class="home-filter pad" action="/" method="get" role="search" aria-label="{{ _('Filter projects') }}" id="home-filter">
-  <input type="search" name="q" value="{{ flt.q }}" placeholder="{{ _('Filter projects…') }}" aria-label="{{ _('Filter projects and recent documents') }}" title="{{ _('Filter (/)') }}" autocomplete="off">
+<form class="home-filter" action="/" method="get" role="search" aria-label="{{ _('Filter projects') }}" id="home-filter">
+  <input type="search" name="q" value="{{ flt.q }}" placeholder="{{ _('Filter projects…') }}" aria-label="{{ _('Filter projects') }}" title="{{ _('Filter (/)') }}" autocomplete="off">
   {% if all_tags %}<select name="tag" aria-label="{{ _('Tag') }}">
     <option value="">{{ _("All tags") }}</option>
     {% for tag in all_tags %}<option value="{{ tag }}"{% if tag|lower == flt.tag|lower %} selected{% endif %}>{{ tag }}</option>{% endfor %}
@@ -36,49 +68,21 @@
   <button type="button" class="link" data-clear-filter{% if not (flt.q or flt.tag or flt.layout or flt.shared or show_archived) %} hidden{% endif %}>{{ _("Clear") }}</button>
 </form>
 {% endif %}
-<h2 class="pad">{{ _("Recent") }}</h2>
-<script type="application/json" id="recent-data">{{ recent_json|safe }}</script>
-{% if recent %}
-<div class="table-wrap" id="recent-wrap"{% if not shown_recent %} hidden{% endif %}>
-<table id="recent-table">
-  <thead><tr><th>{{ _("Name") }}</th><th>{{ _("Project") }}</th><th class="opt">{{ _("Opened") }}</th><th class="num opt">{{ _("Size") }}</th><th><span class="visually-hidden">{{ _("Pin") }}</span></th></tr></thead>
-  <tbody>
-  {% for d in recent %}
-  <tr data-href="{{ doc_url(d.project_id, d.path) }}" data-project="{{ d.project_id }}" data-path="{{ d.path }}"{% if d.hidden %} hidden{% endif %}>
-    <td><a href="{{ doc_url(d.project_id, d.path) }}">{% if d.pinned %}★ {% endif %}{{ d.path }}</a></td>
-    <td>{{ d.project }}</td>
-    <td class="opt" title="{{ d.opened_at }}">{{ d.opened_at|reltime }}</td>
-    <td class="num opt">{{ d.size|filesize }}</td>
-    <td class="num">
-      <form method="post" action="/d/{{ d.id }}/pin" class="inline">
-        <input type="hidden" name="_csrf" value="{{ csrf }}">
-        <input type="hidden" name="pinned" value="{{ "0" if d.pinned else "1" }}">
-        <button type="submit" class="link">{{ _("Unpin") if d.pinned else _("Pin") }}</button>
-      </form>
-    </td>
-  </tr>
-  {% endfor %}
-  </tbody>
-</table>
 </div>
-<p class="pad muted" id="recent-none"{% if shown_recent %} hidden{% endif %}>{{ _("No recent documents match.") }}</p>
-{% else %}
-<p class="pad muted">{{ _("Documents you open appear here.") }}</p>
-{% endif %}
-<h2 class="pad" id="projects-heading">{{ _("Archived projects") if show_archived else _("Projects") }}</h2>
 {% if projects %}
 <div class="table-wrap" id="projects-wrap"{% if not shown_projects %} hidden{% endif %}>
-<table id="projects-table">
+<table class="home-list" id="projects-table">
   {% macro sorthead(key, label, cls="") %}{% set sortkey = flt.sort.lstrip("-") %}{% set desc = flt.sort.startswith("-") %}<th class="{{ cls }}" data-sort="{{ key }}" aria-sort="{{ ('descending' if desc else 'ascending') if sortkey == key else 'none' }}"><a href="{{ sort_url(key) }}" class="sort-link">{{ label }}{% if sortkey == key %} {{ "▾" if desc else "▴" }}{% endif %}</a></th>{% endmacro %}
-  <thead><tr>{{ sorthead("name", _("Name")) }}{{ sorthead("layout", _("Layout"), "opt") }}{{ sorthead("updated", _("Modified")) }}{{ sorthead("members", _("Members"), "num opt") }}<th><span class="visually-hidden">{{ _("Organize") }}</span></th></tr></thead>
+  <thead><tr>{{ sorthead("name", _("Name")) }}{{ sorthead("layout", _("Layout"), "opt") }}{{ sorthead("updated", _("Modified"), "opt") }}{{ sorthead("members", _("Members"), "num opt") }}<th class="act"><span class="visually-hidden">{{ _("Organize") }}</span></th></tr></thead>
   <tbody>
   {% for p in projects %}
   <tr data-href="/p/{{ p.id }}" data-project="{{ p.id }}" data-name="{{ p.name }}" data-layout="{{ p.layout_id }}" data-layout-name="{{ layout_names.get(p.layout_id, p.layout_id) }}" data-updated="{{ p.updated_at }}" data-members="{{ p.members }}" data-owner="{{ p.owner_name or '' }}" data-tags="{{ p.tags|tojson|forceescape }}"{% if p.shared %} data-shared{% endif %}{% if p.archived %} data-archived{% endif %}{% if p.hidden %} hidden{% endif %}>
-    <td><a href="/p/{{ p.id }}">{{ p.name }}</a>{% if p.shared %} <span class="muted" title="{{ _('Shared with you by {name}', name=p.owner_name) }}">({{ _("shared") }})</span>{% endif %}<span class="tags">{% for tag in p.tags %} <a class="tag" href="/?tag={{ tag|urlencode }}" data-tag="{{ tag }}">#{{ tag }}</a>{% endfor %}</span></td>
-    <td class="opt">{{ layout_names.get(p.layout_id, p.layout_id) }}</td>
-    <td title="{{ p.updated_at }}">{{ p.updated_at|reltime }}</td>
+    <td class="name"><span class="row-name"><a href="/p/{{ p.id }}" title="{{ p.name }}">{{ p.name }}</a>{% if p.shared %} <span class="muted" title="{{ _('Shared with you by {name}', name=p.owner_name) }}">({{ _("shared") }})</span>{% endif %}<span class="tags">{% for tag in p.tags %} <a class="tag" href="/?tag={{ tag|urlencode }}" data-tag="{{ tag }}">#{{ tag }}</a>{% endfor %}</span></span>
+      <span class="row-sub"><span>{{ layout_names.get(p.layout_id, p.layout_id) }}</span><span>{{ p.updated_at|reltime }}</span></span></td>
+    <td class="opt clip">{{ layout_names.get(p.layout_id, p.layout_id) }}</td>
+    <td class="opt" title="{{ p.updated_at }}">{{ p.updated_at|reltime }}</td>
     <td class="num opt">{{ p.members }}</td>
-    <td class="num"><button type="button" class="link" hidden data-organize="{{ p.id }}" aria-label="{{ _('Organize {name}', name=p.name) }}">{{ _("Organize") }}</button><form method="post" action="/p/{{ p.id }}" class="inline" data-no-js-form>
+    <td class="num act"><button type="button" class="link" hidden data-organize="{{ p.id }}" aria-label="{{ _('Organize {name}', name=p.name) }}">{{ _("Organize") }}</button><form method="post" action="/p/{{ p.id }}" class="inline" data-no-js-form>
         <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="organize"><input type="hidden" name="next" value="/">
         <input type="hidden" name="archived" value="{{ '0' if p.archived else '1' }}">
         <button type="submit" class="link">{{ _("Restore") if p.archived else _("Archive") }}</button></form></td>
@@ -89,7 +93,7 @@
 </div>
 <p class="pad muted" id="projects-none"{% if shown_projects %} hidden{% endif %}>{% if show_archived and not archived_count %}{{ _("No archived projects.") }}{% else %}{{ _("No projects match.") }}{% endif %} <a href="/" data-clear-filter>{{ _("Show all projects") }}</a></p>
 {% else %}
-<p class="pad">{{ _("No projects yet.") }} <button type="button" class="link" data-open-dialog="new-project">{{ _("New project") }}</button> · <button type="button" class="link" data-import-word>{{ _("Import a Word file") }}</button></p>
+<p class="pad">{{ _("No projects yet.") }} <button type="button" class="link" data-open-dialog="new-project">{{ _("New project") }}</button> <button type="button" class="link gap" data-import-word>{{ _("Import a Word file") }}</button></p>
 {% endif %}
 {% if projects %}
 <dialog id="organize-dialog" aria-labelledby="organize-title">

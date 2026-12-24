@@ -1,7 +1,7 @@
 // The references panel (ARCHITECTURE.md §10.4): what the document cites, the project's
 // bibliography files, and your Zotero libraries with their collections, to search and cite
 // from quickly. Items with a PDF open in the page finder, which sets the citation's locator.
-import { api, el, t, toast } from "../ui/dom.js";
+import { api, el, spaced, t, toast } from "../ui/dom.js";
 import { applyCitation, fold, libraryField, scoreItem, sourceName } from "./citations.js";
 import {
   addBibliography, bibliographyEntries, citationAt, citedKeys, citeChanges, documentLang, formatLocator,
@@ -266,7 +266,7 @@ export class ReferencesPanel {
         return el("li", { class: "refs-cite" },
           el("span", { class: "grow" },
             item ? el("strong", {}, item.label) : el("span", { class: "error" }, t("@{key} is in no bibliography", { key: c.key })),
-            locator ? el("span", { class: "muted" }, ` · ${locator}`) : null),
+            locator ? el("span", { class: "muted" }, `, ${locator}`) : null),
           item && src && item.zotero?.pdf ? el("button", { type: "button", class: "link",
             onclick: () => this.findPage(item, src, citation) }, t("Find page")) : null,
           item ? el("button", { type: "button", class: "link", onclick: () => this.reveal(item) }, t("Details")) : null);
@@ -399,7 +399,7 @@ export class ReferencesPanel {
     });
     const files = el("div", { class: "ref-files" });
     const details = el("div", { class: "ref-details" },
-      el("p", { class: "muted" }, [item.authors.join(", "), item.year, item.container].filter(Boolean).join(" · ")),
+      el("p", { class: "muted" }, ...spaced(item.authors.join(", "), item.year, item.container)),
       el("p", {}, el("code", {}, `@${item.id}`), " ",
         el("span", { class: "muted" }, sourceName(item.source))),
       this.readOnly ? null : el("div", { class: "row" }, locator,

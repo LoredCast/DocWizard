@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if q %}{{ q }} · {% endif %}{{ _("Search") }} · DocWizard{% endblock %}
+{% block title %}{% if q %}{{ q }} – {% endif %}{{ _("Search") }} – DocWizard{% endblock %}
 {% block crumbs %}<a class="wordmark" href="/">DocWizard</a><span>/</span><span>{{ _("Search") }}</span>{% endblock %}
 {% block actions %}<form action="/search" method="get" role="search" class="inline"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search…') }}" aria-label="{{ _('Search your documents') }}" class="toolbar-search" autofocus></form>{% endblock %}
 {% block content %}

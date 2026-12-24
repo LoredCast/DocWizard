@@ -50,7 +50,7 @@ def test_language_tags_normalize():
         assert languages.normalize(bad) is None, bad
     choices = dict(languages.choices())
     assert {"de-AT", "en-US", "fr"} <= set(choices)
-    assert choices["de-AT"] == "Deutsch (Österreich) · German (Austria)"
+    assert choices["de-AT"] == "Deutsch (Österreich) – German (Austria)"
     assert languages.full_support("de-AT") and not languages.full_support("fi")
 
 

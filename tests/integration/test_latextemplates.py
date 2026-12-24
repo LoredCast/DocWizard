@@ -288,6 +288,9 @@ async def test_install_create_project_and_uninstall(app, client, fake_site):
     # LaTeX build uses the template's declared engine (xelatex).
     steps, _ = jobs.latex_steps(lay, "pdf-latex", "main.tex")
     assert steps[0]["tool"] == "latexmk" and steps[0]["args"][0] == "-xelatex"
+    # A mistake in the text doesn't cost the whole PDF.
+    assert "-f" in steps[0]["args"] and "-halt-on-error" not in steps[0]["args"]
+    assert "-no-shell-escape" in steps[0]["args"] and steps[0]["keep_going"] == "out/document.pdf"
 
     # Bob cannot uninstall Alice's template; built-in layouts cannot be uninstalled here.
     assert (await bob.request("DELETE", "/api/layouts/catalog/lt-deedy-resume")).status == 403

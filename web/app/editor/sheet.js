@@ -8,7 +8,7 @@
 // as Excel, LibreOffice and Google Sheets put it on the clipboard), Ctrl+Z undoes.
 // Formulas start with = (SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ABS, + - * / ^, A1, A1:B9).
 import { redo, undo } from "codemirror";
-import { api, el, t, toast } from "../ui/dom.js";
+import { api, el, spaced, t, toast } from "../ui/dom.js";
 import { Popover } from "./insert-tools.js";
 import {
   FUNCTIONS, SheetValues, colName, formatNumber, minimalChange, parseClipboard, parseSheet,
@@ -151,8 +151,8 @@ export class SheetView {
     }
     if (!nums.length) { this.summary.textContent = ""; return; }
     const sum = nums.reduce((a, b) => a + b, 0);
-    this.summary.textContent = t("Sum {sum} · Average {avg} · Count {n}",
-      { sum: formatNumber(sum), avg: formatNumber(sum / nums.length), n: nums.length });
+    this.summary.replaceChildren(...spaced(t("Sum {sum}", { sum: formatNumber(sum) }),
+      t("Average {avg}", { avg: formatNumber(sum / nums.length) }), t("Count {n}", { n: nums.length })));
   }
 
   // -- Editing ----------------------------------------------------------------------

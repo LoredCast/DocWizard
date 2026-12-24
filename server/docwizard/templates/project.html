@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ project.name }} · DocWizard{% endblock %}
+{% block title %}{{ project.name }} – DocWizard{% endblock %}
 {% block crumbs %}<a class="wordmark" href="/">DocWizard</a><span>/</span><span>{{ project.name }}</span>{% endblock %}
 {% block content %}
 {% set may_edit = can(role, "edit") %}
@@ -315,7 +315,7 @@
   <p class="muted hint">{{ _("Deleted files stay here for 30 days and still count towards the owner's storage.") }}</p>
   <ul class="plain">
     {% for t in trash %}
-    <li><span class="spacer">{{ t.path }} <span class="muted">{{ t.size|filesize }} · {{ t.deleted_at|reltime }}</span></span>
+    <li><span class="spacer">{{ t.path }} <span class="muted">{{ t.size|filesize }} <span class="gap">{{ t.deleted_at|reltime }}</span></span></span>
       <form method="post" class="inline">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
         <input type="hidden" name="action" value="restore-file">

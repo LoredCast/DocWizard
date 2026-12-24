@@ -303,7 +303,8 @@ async def test_latex_projects(rapp, rclient):
 
     await room.call(breakit)
     bad = await rapp.renderer.render(project, "pdf-latex", doc_path="main.tex")
-    assert bad.status == "error"
+    assert bad.status == "ok"  # the rest of the text still makes a PDF
+    assert (rapp.renderer.renders_dir / bad.key / bad.output).read_bytes().startswith(b"%PDF")
     err = next(d for d in bad.diagnostics if d["severity"] == "error")
     assert "Undefined control sequence" in err["message"] and err.get("line") == 2, bad.diagnostics
 
@@ -321,11 +322,14 @@ async def test_markdown_to_pdf_via_latex(rapp, rclient):
 @pytest.mark.skipif(not HAS_LATEX, reason="needs latexmk and lualatex")
 async def test_latex_cannot_read_outside_the_job(rapp, rclient, tmp_path):
     """openin_any = p (§9.6): \\openin of a file outside the job directory finds nothing. The
-    document fails to build only if the read worked."""
+    document reports \\readOutsideTheJob as an error only if the read worked, as it does for a file of
+    the project."""
     secret = tmp_path / "secret.tex"
     secret.write_text("secret")
     pid = await new_project(rclient)
-    for name, path in (("absolute", str(secret)), ("parent", "../" * 12 + "etc/hostname"), ("system", "/etc/hostname")):
+    r = await rclient.post(f"/api/projects/{pid}/documents", json={"path": "own.tex", "text": "x\n"})
+    assert r.status == 201, r.text
+    for name, path in (("inside", "own.tex"), ("absolute", str(secret)), ("parent", "../" * 12 + "etc/hostname"), ("system", "/etc/hostname")):
         main = ("\\documentclass{article}\n\\newread\\probe\n\\openin\\probe=" + path + "\n"
                 "\\begin{document}\nHello.\\ifeof\\probe\\else\\readOutsideTheJob\\fi\n\\end{document}\n")
         r = await rclient.post(f"/api/projects/{pid}/documents", json={"path": f"{name}.tex", "text": main})
@@ -334,6 +338,8 @@ async def test_latex_cannot_read_outside_the_job(rapp, rclient, tmp_path):
         project = dict(await rapp.db.fetchone("SELECT * FROM projects WHERE id = ?", (pid,)))
         res = await rapp.renderer.render(project, "pdf-latex", doc_path=f"{name}.tex")
         assert res.status == "ok", (name, res.diagnostics)
+        found = any("readOutsideTheJob" in d.get("context", "") for d in res.diagnostics)
+        assert found == (name == "inside"), (name, res.diagnostics)
 
 
 async def test_epub_export(rapp, rclient):

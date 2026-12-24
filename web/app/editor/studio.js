@@ -121,8 +121,8 @@ export class Corkboard {
     const lanes = el("div", { class: "cork-lanes" }, this.model.lanes.map((lane, i) => this.lane(lane, i)));
     const head = el("div", { class: "pane-head" },
       el("span", {}, t("Corkboard")),
-      el("span", { class: "muted" }, cards === 1 ? t("1 card · {words} words", { words: fmtNumber(words) })
-        : t("{n} cards · {words} words", { n: cards, words: fmtNumber(words) })),
+      el("span", { class: "muted" }, cards === 1 ? t("1 card, {words} words", { words: fmtNumber(words) })
+        : t("{n} cards, {words} words", { n: cards, words: fmtNumber(words) })),
       el("span", { class: "spacer" }),
       el("button", { type: "button", onclick: () => this.hide(true) }, t("Close")));
     const strip = this.chapters ? el("nav", { class: "cork-chapters", "aria-label": t("Chapters") },

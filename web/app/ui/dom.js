@@ -40,6 +40,11 @@ export async function api(method, url, body, { raw = false } = {}) {
   return data;
 }
 
+// Facts in one line, set apart by space alone: children for el() or replaceChildren().
+export function spaced(...parts) {
+  return parts.filter(Boolean).flatMap((p, i) => (i ? [" ", el("span", { class: "gap" }, p)] : [el("span", {}, p)]));
+}
+
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {

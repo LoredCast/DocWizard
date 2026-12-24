@@ -1,13 +1,15 @@
 // Editor composition (ARCHITECTURE.md §6.3): languages, highlighting, keymaps and options.
 import {
-  Compartment, EditorState, EditorView, HighlightStyle, Language, autocompletion, closeBrackets, closeBracketsKeymap,
-  completionKeymap, defaultKeymap, defineLanguageFacet, drawSelection, dropCursor, foldKeymap, foldService,
-  highlightSelectionMatches, highlightSpecialChars, history, historyKeymap, indentOnInput, keymap, markdownParser,
+  Compartment, EditorState, EditorView, HighlightStyle, Language, autocompletion, bracketMatching, closeBrackets, closeBracketsKeymap,
+  completionKeymap, defaultKeymap, defineLanguageFacet, drawSelection, dropCursor, foldGutter, foldKeymap, foldService,
+  highlightSelectionMatches, highlightSpecialChars, history, historyKeymap, indentOnInput, keymap, lineNumbers, markdownParser,
   GFM, languageDataProp, rectangularSelection, searchKeymap, syntaxHighlighting, tags as t,
 } from "codemirror";
 import { citationCompletions, libraryField } from "./citations.js";
 import { markdownKeymap } from "./commands.js";
-import { latexLanguage } from "./latex-mode.js";
+import { escapeTyped, latexKeymap } from "./latex-commands.js";
+import { latexFold, latexLanguage } from "./latex-mode.js";
+import { quietNames } from "./latex-visual.js";
 import { livePreview } from "./live-preview.js";
 import { pandocExtensions, pandocTags } from "./pandoc-syntax.js";
 import { nextCell, previousCell } from "./tables.js";
@@ -49,6 +51,7 @@ const latexHighlight = HighlightStyle.define([
   { tag: t.string, class: "cm-md-math" },
   { tag: t.comment, class: "cm-comment" },
   { tag: t.bracket, class: "cm-md-mark" },
+  { tag: t.typeName, class: "cm-latex-name" },
 ]);
 
 // Fold a heading's section: up to the next heading of the same or a higher level.
@@ -80,9 +83,15 @@ export function languageFor(kind) {
       keymap.of([{ key: "Tab", run: nextCell }, { key: "Shift-Tab", run: previousCell }]),
     ];
   }
-  if (kind === "latex") return [latexLanguage, syntaxHighlighting(latexHighlight)];
+  if (kind === "latex") {
+    return [latexLanguage, syntaxHighlighting(latexHighlight), latexFold, libraryField, latexKeymap, quietNames, bracketMatching()];
+  }
   return [];
 }
+
+// What the code view of a LaTeX document adds; the visual view (latex-visual.js) replaces it.
+export const latexCode = [lineNumbers(), foldGutter()];
+export { escapeTyped };
 
 function cspNonce() {
   return document.querySelector('meta[name="csp-nonce"]')?.content ?? "";

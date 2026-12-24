@@ -128,8 +128,8 @@ export class ProjectFind {
     const docs = groups.length;
     this.summary.textContent = !total ? t("No matches.")
       : (total === 1 ? t("1 match") : t("{n} matches", { n: total.toLocaleString() }))
-        + " · " + (docs === 1 ? t("in 1 document") : t("in {n} documents", { n: docs }))
-        + (truncated ? " · " + t("only the first {n} are shown", { n: total.toLocaleString() }) : "");
+        + " " + (docs === 1 ? t("in 1 document") : t("in {n} documents", { n: docs }))
+        + (truncated ? ", " + t("only the first {n} are shown", { n: total.toLocaleString() }) : "");
     this.count();
   }
 

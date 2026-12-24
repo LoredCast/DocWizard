@@ -220,7 +220,11 @@ def latex_steps(layout: Layout, target: str, root: str) -> tuple[list[dict], lis
         raise ValueError("LaTeX documents export as PDF (LaTeX) or as the project source.")
     engine = layout.targets.get("pdf-latex", {}).get("engine")
     engine = engine if engine in LATEX_ENGINES else "lualatex"
-    return [{"tool": "latexmk", "args": [f"-{engine}", *LATEXMK, root], "log": "latex"}], []
+    # A mistake in the text shouldn't cost the author the whole PDF: the build goes on past errors,
+    # and the worker reports them next to the PDF it got (keep_going).
+    flags = [a for a in LATEXMK if a != "-halt-on-error"]
+    return [{"tool": "latexmk", "args": [f"-{engine}", "-f", *flags, root], "log": "latex",
+             "keep_going": "out/document.pdf"}], []
 
 
 def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str], options: dict,

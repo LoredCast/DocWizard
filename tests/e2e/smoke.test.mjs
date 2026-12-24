@@ -192,6 +192,14 @@ for (const vp of VIEWPORTS) {
       await page.uncheck('#home-filter input[name="archived"]');
       await page.locator("#projects-table tbody tr:not([hidden])").first().waitFor();
       await noOverflow(page, "home");
+      // The app's name, Import Word and Pin are in reach at every size, and rows are equally high.
+      for (const sel of [".wordmark", ".home-import", "#recent-table .act button"]) {
+        const box = await page.locator(sel).first().boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= vp.viewport.width, `${sel} is on the page`);
+      }
+      const heights = await page.$$eval(".home-list tbody tr:not([hidden])", (rows) => rows.map((r) => Math.round(r.offsetHeight)));
+      assert.ok(Math.max(...heights) - Math.min(...heights) <= 1, `row heights: ${heights}`);
+      await accessible(page, "home with documents");
       noProblems(page);
     });
 

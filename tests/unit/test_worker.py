@@ -239,3 +239,45 @@ async def test_only_the_end_of_a_tools_output_is_kept(shared, monkeypatch):
     assert reply["status"] == "error" and len(seen[0]) <= 100_001
     message = reply["diagnostics"][0]["message"]
     assert message.startswith("Undefined control sequence.") and len(message) == docwizard_worker.MAX_MESSAGE
+
+
+# -- LaTeX documents with mistakes in them (§9.2) -------------------------------
+
+TEX_LOG = """This is LuaHBTeX, Version 1.24
+./main.tex:9: Undefined control sequence.
+l.9 \\old
+This is LuaHBTeX, Version 1.24
+./main.tex:3: Undefined control sequence.
+l.3 Hello \\nonsense
+                      {x} there.
+LaTeX Warning: Reference `fig:x' on page 1 undefined on input line 7.
+"""
+
+
+def test_tex_errors_come_from_the_last_run_with_their_place():
+    error, warning = docwizard_worker.parse_diagnostics("latexmk", TEX_LOG)
+    assert (error["severity"], error["line"], error["file"]) == ("error", 3, "main.tex")
+    assert error["context"] == "Hello \\nonsense"
+    assert (warning["severity"], warning["line"]) == ("warning", 7)
+
+
+@pytest.mark.parametrize("pdf, keep_going, status", [
+    ("%PDF-1.7 " + "x" * 2000 + "%%EOF", "out/document.pdf", "ok"),
+    ("%PDF-1.7 " + "x" * 2000 + "%%EOF", None, "error"),
+    ("%PDF-1.7 " + "x" * 2000, "out/document.pdf", "error"),  # cut short
+    ("", "out/document.pdf", "error"),
+    ("%PDF-1.7 " + "x" * 2000 + "%%EOF", "../../outside.pdf", "error"),
+])
+async def test_a_pdf_with_mistakes_is_kept_with_its_errors(shared, monkeypatch, pdf, keep_going, status):
+    _fake_tool(shared, monkeypatch, "latexmk", (
+        "import sys\n"
+        f"open('../out/document.pdf', 'w').write({pdf!r})\n"
+        "print('./main.tex:3: Undefined control sequence.')\n"
+        "sys.exit(12)\n"))
+    step = {"tool": "latexmk", "args": []} | ({"keep_going": keep_going} if keep_going else {})
+    worker, job_id, job_dir = _job(shared, [step])
+    if keep_going and keep_going.startswith(".."):
+        (job_dir.parent.parent / "outside.pdf").write_text(pdf)
+    reply = await worker.run_job(job_id)
+    assert reply["status"] == status
+    assert reply["diagnostics"][0]["message"] == "Undefined control sequence."

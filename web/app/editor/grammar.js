@@ -3,7 +3,8 @@
 // the app. A click on an underline (or Ctrl+. at the cursor) shows what's wrong and the fixes.
 import { Decoration, EditorView, StateEffect, StateField, keymap, showTooltip } from "codemirror";
 import { api, el, t } from "../ui/dom.js";
-import { checkerFor, dialectOf } from "../workers/grammar-text.js";
+import { checkerFor, dialectOf, touchesMask } from "../workers/grammar-text.js";
+import { maskLatex } from "./latex-parse.js";
 
 const setMatches = StateEffect.define();
 const openAt = StateEffect.define(); // a match's from, or null to close
@@ -154,7 +155,8 @@ function save(key, list) {
 // person's own, in all their projects; and, for guests, this browser's. Words an account kept
 // in this browser before move to the account the first time.
 export class GrammarChecker {
-  constructor({ grammar, docKey, projectId, account = false, canProject = false, onError }) {
+  constructor({ grammar, docKey, projectId, account = false, canProject = false, latex = false, onError }) {
+    this.latex = latex;
     this.grammar = grammar;
     this.docKey = docKey;
     this.projectId = projectId;
@@ -229,8 +231,14 @@ export class GrammarChecker {
     if (this.failed) return null;
     const which = checkerFor(this.grammar, lang);
     let matches = null;
-    if (which === "harper") matches = await this.harper(text, dialectOf(lang));
-    else if (which === "languagetool") matches = await this.languageTool(text, lang);
+    // LaTeX: only the running text, blanked in place; the workers know Markdown.
+    const masked = this.latex && which ? maskLatex(text) : null;
+    const plain = masked ? masked.text : text;
+    if (which === "harper") matches = await this.harper(plain, dialectOf(lang));
+    else if (which === "languagetool") matches = await this.languageTool(plain, lang);
+    if (matches && masked) {
+      matches = matches.filter((m) => !/[\\{}$~]/.test(text.slice(m.from, m.to)) && text.slice(m.from, m.to).trim() && !touchesMask(masked.ranges, m.from, m.to));
+    }
     return matches && this.filter(text, matches);
   }
 

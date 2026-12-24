@@ -42,7 +42,7 @@ export async function openTimeline({ docId, name }) {
     const parts = [p.kind === "now" ? t("Now") : fmt.format(parseDate(p.at))];
     if (p.label) parts.push(p.label);
     if (p.authors.length) parts.push(p.authors.join(", "));
-    return parts.join(" · ");
+    return parts.join(", ");
   }
 
   async function load(i) {

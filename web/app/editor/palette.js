@@ -227,7 +227,12 @@ export class CommandPalette {
       }
       const side = document.createElement("span");
       side.className = "palette-group muted";
-      side.textContent = [r.recent ? this.labels.recent : r.item.group, r.item.hint].filter(Boolean).join(" · ");
+      [r.recent ? this.labels.recent : r.item.group, r.item.hint].filter(Boolean).forEach((text, i) => {
+        const fact = document.createElement("span");
+        if (i) { fact.className = "gap"; side.append(" "); }
+        fact.textContent = text;
+        side.append(fact);
+      });
       li.append(side);
       return li;
     });

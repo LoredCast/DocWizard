@@ -31,6 +31,7 @@ def doc_url(project_id: str, path: str) -> str:
 # The filter bar works without JavaScript as a GET form; with it, web/app/home.js applies the same
 # rules as people type, and keeps them in the address.
 
+RECENT_SHOWN = 6  # recent documents on the home page before "Show all"
 SORTS = ("name", "-name", "layout", "-layout", "updated", "-updated", "members", "-members")
 
 
@@ -41,8 +42,8 @@ def home_filter(query: dict, layout_names: dict) -> dict:
             "archived": query.get("archived") == "1", "sort": sort if sort in SORTS else "name"}
 
 
-def project_matches(p: dict, flt: dict, layout_names: dict, extra: str = "") -> bool:
-    """Whether a project (or a recent document of it, *extra* being its path) passes the filter."""
+def project_matches(p: dict, flt: dict, layout_names: dict) -> bool:
+    """Whether a project passes the filter."""
     if p["archived"] != flt["archived"]:
         return False
     if flt["tag"] and flt["tag"].casefold() not in {t.casefold() for t in p["tags"]}:
@@ -53,7 +54,7 @@ def project_matches(p: dict, flt: dict, layout_names: dict, extra: str = "") -> 
         return False
     if flt["q"]:
         hay = " ".join([p["name"], *p["tags"], layout_names.get(p["layout_id"], p["layout_id"]),
-                        p.get("owner_name") or "", extra]).casefold()
+                        p.get("owner_name") or ""]).casefold()
         return all(word in hay for word in flt["q"].casefold().split())
     return True
 
@@ -140,16 +141,20 @@ def register(app) -> None:
         projects = sort_projects(projects, flt["sort"], layout_names)
         for p in projects:
             p["hidden"] = not project_matches(p, flt, layout_names)
-        for d in recent:
-            p = by_id.get(d["project_id"])
-            d["hidden"] = p is None or not project_matches(p, flt, layout_names, extra=d["path"])
+        # The first few recent documents, so the projects stay in view; "Show all" has the rest. The
+        # filter is about projects. Documents of archived projects are left out.
+        recent = [d for d in recent if d["project_id"] in by_id and not by_id[d["project_id"]]["archived"]]
+        all_recent = req.query.get("recent") == "all"
+        for i, d in enumerate(recent):
+            d["hidden"] = i >= RECENT_SHOWN and not all_recent
         show_archived = flt["archived"]
         return app.page(req, "home.html", recent=recent, projects=projects, layouts=app.layouts.visible(uid),
                         by_id=by_id, all_tags=tags, used_layouts=[(i, layout_names.get(i, i)) for i in used_layouts],
                         layout_names=layout_names, show_archived=show_archived, flt=flt,
                         sort_url=lambda key: filter_url(flt, sort=_next_sort(flt["sort"], key)),
                         shown_projects=sum(1 for p in projects if not p["hidden"]),
-                        shown_recent=sum(1 for d in recent if not d["hidden"]),
+                        shown_recent=len(recent), more_recent=len(recent) > RECENT_SHOWN and not all_recent,
+                        recent_all_url=filter_url(flt) + ("&" if "?" in filter_url(flt) else "?") + "recent=all",
                         archived_count=sum(1 for p in projects if p["archived"]),
                         shared_count=sum(1 for p in projects if p["shared"]),
                         inbox=inbox, unread=unread, storage=storage, verify=req.query.get("verify"),

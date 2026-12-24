@@ -173,7 +173,7 @@ export function parseSlides(text, options = {}) {
       if (!current && !s) continue;
       if (!current) open("slide", "", item.line);
       if (/^:{3,}|^[-:|+ =]+$/.test(raw)) continue; // div fences, table rules
-      if (raw.startsWith("|")) s = raw.split("|").map(plain).filter(Boolean).join(" · ");
+      if (raw.startsWith("|")) s = raw.split("|").map(plain).filter(Boolean).join(", ");
       if (s) current.lines.push(s);
     }
   }

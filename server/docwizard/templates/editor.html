@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ doc.path }} · {{ project.name }} · DocWizard{% endblock %}
+{% block title %}{{ doc.path }} – {{ project.name }} – DocWizard{% endblock %}
 {% block body_class %}page editor-page{% if review %} review-mode{% endif %}{% endblock %}
 {% block head %}
 <script type="importmap" nonce="{{ nonce }}">{"imports": {"codemirror": "{{ static }}/vendor/codemirror.js", "temml": "{{ static }}/vendor/temml/temml.mjs"}}</script>
@@ -81,7 +81,7 @@
     {% if review %}<p class="review-banner" id="review-banner">{{ _("You're reviewing {path}. Select text, then choose Comment or Suggest change.", path=doc.path) if can(role, "comment", project) else _("You're reading {path}.", path=doc.path) }}</p>{% endif %}
     <p class="follow-banner" id="follow-banner" role="status" hidden></p>
     <p class="suggest-banner" id="suggest-banner" role="status" hidden><strong>{{ _("Tracking changes") }}</strong> <span class="muted">{{ _("What you type becomes suggestions to accept or reject.") }}</span> <button type="button" class="link" id="suggest-off">{{ _("Stop") }}</button></p>
-    <div class="format-bar" id="format-bar" role="toolbar" aria-label="{{ _('Formatting') }}"{% if doc.kind != "markdown" or not can(role, "edit", project) %} hidden{% endif %}>
+    <div class="format-bar" id="format-bar" role="toolbar" aria-label="{{ _('Formatting') }}"{% if doc.kind not in ("markdown", "latex") or not can(role, "edit", project) %} hidden{% endif %}>
       <button type="button" data-cmd="undo" aria-label="{{ _('Undo') }}" title="{{ _('Undo (Ctrl+Z)') }}">↶</button>
       <button type="button" data-cmd="redo" aria-label="{{ _('Redo') }}" title="{{ _('Redo (Ctrl+Y)') }}">↷</button>
       <button type="button" data-cmd="find" aria-label="{{ _('Find and replace') }}" title="{{ _('Find and replace (Ctrl+F)') }}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5"/></svg></button>
@@ -367,8 +367,8 @@
   <span id="script-stats"></span>
   <button type="button" class="link" id="session-target" hidden></button>
   <button type="button" class="link" id="speaker-chip" hidden></button>
-  {% if doc.kind == "markdown" %}<button type="button" class="link" id="open-outline" title="{{ _('Outline (Ctrl+Alt+O)') }}">{{ _("Outline") }}</button>{% endif %}
-  <span id="doc-kind">{{ "Markdown" if doc.kind == "markdown" else doc.kind|capitalize }}</span>
+  {% if doc.kind in ("markdown", "latex") %}<button type="button" class="link" id="open-outline" title="{{ _('Outline (Ctrl+Alt+O)') }}">{{ _("Outline") }}</button>{% endif %}
+  <span id="doc-kind">{{ {"markdown": "Markdown", "latex": "LaTeX"}.get(doc.kind, doc.kind|capitalize) }}</span>
   <span data-layout-name>{{ layout.name }}</span>
   <span id="conflict-count"></span>
   <span id="diagnostic"></span>

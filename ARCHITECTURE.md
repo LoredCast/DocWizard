@@ -246,7 +246,15 @@ docwizard/
 │   │   │   ├── commands.js          list continuation, formatting, Markdown commands
 │   │   │   ├── citations.js         autocomplete, chips, insert dialog
 │   │   │   ├── math.js              Temml widgets (lazy)
-│   │   │   ├── latex-mode.js        StreamLanguage tokenizer for LaTeX
+│   │   │   ├── latex-mode.js        StreamLanguage tokenizer for LaTeX, folding
+│   │   │   ├── latex-parse.js       scanner: headings, math, references, environments, word count
+│   │   │   ├── latex-visual.js      visual view of LaTeX documents
+│   │   │   ├── latex-table.js       tabular to grid and back
+│   │   │   ├── latex-commands.js    formatting, lists, packages
+│   │   │   ├── latex-tools.js       insert popovers and starters
+│   │   │   ├── latex-complete.js    completion (with latex-data.js)
+│   │   │   ├── latex-project.js     labels, sources and pictures of the project's other files
+│   │   │   ├── latex-problems.js    errors explained, with fixes
 │   │   │   ├── grammar.js           grammar underlines and fixes (§6.8)
 │   │   │   └── diagnostics.js
 │   │   ├── collab/
@@ -347,7 +355,18 @@ The editor shell embeds the snapshot as `<script type="application/json" id="sna
   - raw blocks (`` ```{=latex} ``)
   - definition lists
 - `@codemirror/lang-markdown` is deliberately **not** used, because it pulls in HTML, CSS and JavaScript language support. List continuation on Enter and the other Markdown commands live in `editor/commands.js`.
-- LaTeX documents use our own `StreamLanguage` tokenizer in `editor/latex-mode.js` (commands, environments, math, comments).
+- LaTeX documents use our own `StreamLanguage` tokenizer in `editor/latex-mode.js` (commands, environments, math, comments); see *LaTeX documents* below.
+
+**LaTeX documents** (`editor/latex-*.js`)
+
+`.tex` files open in a *visual view* that people who don't know LaTeX can write in; *Code* in the toolbar shows the source with line numbers and folding (remembered per browser). `.sty` and `.cls` files always show the source. Both views edit the same text, so collaboration, comments, suggestions and versions work as in Markdown.
+
+- **Scanner** (`latex-parse.js`): one forgiving pass finds headings, styles, lists, math, labels, references, citations, environments and the user's own macros. It is cached per document state and shared by everything below, by the word count and by the grammar checker, which only sees prose.
+- **Visual view** (`latex-visual.js`): headings, formatting, lists, references (as numbers) and citations (as author and year) read as they print, and show their code when the cursor is on them. The preamble is a card with title, author and date. Equations are drawn with Temml, using the document's own macros; figures show their picture with a caption to type in; `tabular` tables are edited cell by cell, with rows, columns and alignment. An edit in a widget changes only the characters it concerns, so two people can work in one table. Whatever isn't recognised stays visible as code. While changes are being tracked the widgets are read-only.
+- **Typing**: `%`, `&`, `#` and `_` typed in prose are escaped; Enter, Tab and Backspace continue, nest and end lists. While a formula is being typed it is shown above the line.
+- **Toolbar, `/` and *Insert***: headings, formatting, lists, links, pictures, tables, math, citations, cross-references and footnotes write the LaTeX, add the packages it needs to the preamble, and add the bibliography with the first citation. An empty file offers an article, a report, slides or a letter to start from.
+- **Completion** (`latex-complete.js`): commands and environments with a description, labels, sources, pictures, files, packages and classes, including those of the project's other files and the user's own macros. Accepting one loads its package.
+- **Problems** (`latex-problems.js`): what a check while typing finds (open environments, braces and formulas, unknown labels and sources) and what the last build reported, in plain words, underlined in the text and as a list, with a button where the fix is clear.
 
 **Live preview** (`editor/live-preview.js`)
 
@@ -409,7 +428,7 @@ A document opens with the cursor where it was when it was last open in this brow
   - LaTeX: after a `pdf-latex` render, `render/synctex.py` turns the job's `document.synctex.gz` into `synctex.json` next to the PDF, with project-relative paths (read without following links and within a size limit). The innermost line box under the point, and in it the last glue, kern or math record before the point, gives the file and line.
   - Everything else (Typst PDFs, and LaTeX made from Markdown, whose SyncTeX points into pandoc's intermediate file): the words around the click are looked up in the build's input files, following each side with a small lookahead so rendered citations, footnote marks and hyphenation don't break the match; equally good matches are ranked by how near they are to where the page lies in the build.
   - The HTML preview is a sandboxed page on another origin without scripts, so it can't report clicks; jumping back works from the PDF.
-- **PDFs made in the browser** (`preview/local.js`, `workers/render.js`). Where the server has the browser renderer installed (`deploy/fetch_tools.py --browser-render web/vendor/browser-render`: the official pandoc 3.9 WebAssembly build, typst.ts 0.7 with Typst 0.14.2, the WASI shim and open fonts, each checked against a pinned SHA-256), the PDF preview of a Markdown document can be made in the browser: *In this browser* next to *PDF*, remembered per browser (`dw.localRender`). It renders 400 ms after typing pauses, from the text in the editor, without a round trip; the offline editor and an editor whose connection dropped use it too.
+- **PDFs made in the browser** (`preview/local.js`, `workers/render.js`). Where the server has the browser renderer installed (`deploy/fetch_tools.py --browser-render web/vendor/browser-render`: the official pandoc 3.9 WebAssembly build, typst.ts 0.7 with Typst 0.14.2, the WASI shim and open fonts, each checked against a pinned SHA-256), the PDF preview of a Markdown document can be made in the browser: *In this browser* next to *PDF*, remembered per browser (`dw.localRender`). It renders 400 ms after typing pauses, from the text in the editor, without a round trip and with the worker's fonts: the WebAssembly Typst has none built in, so the ones inside the typst program (Libertinus Serif, New Computer Modern with its math font, DejaVu Sans Mono) are installed as files too, and the kit lists them all; the offline editor and an editor whose connection dropped use it too.
   - `GET /api/projects/{id}/render-kit?doc=<id>` (`api/browser_render.py`) gives what the worker would get for a Typst PDF: pandoc's options as a defaults file (from the same `jobs.pandoc_steps`), the layout's files and filters (only the citation style in use), `options.json`, the project's text files and pictures (up to 12 MB in all; more are listed as `skipped`), and the fonts the layout names from the renderer's set. It has an ETag and is kept in IndexedDB (`kits`), so the preview also works offline; an open editor asks again at most every 30 s.
   - The worker runs pandoc with an in-memory WASI file system (`src/` is the folder pandoc runs in, `layout/` the layout, `dwlocale.lua` at the root for the filters' `require`), then Typst with the same files mapped in, and posts the PDF bytes, which `PdfPreview.showData` shows. Both programs stay loaded; a newer request replaces one still waiting.
   - The page's CSP stays without `'unsafe-eval'` (`'wasm-unsafe-eval'` is enough): Typst's glue code builds a few trivial functions from strings, which the worker answers without eval.
@@ -491,7 +510,7 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
 ### 7.3 Database
 
 - SQLite in WAL mode with `foreign_keys=ON`, `synchronous=FULL` and a `busy_timeout`. With `FULL`, every commit is flushed to disk before it returns, so it survives a power loss, not just a process crash. Group commit (below) limits the cost to at most one flush per 20 ms.
-- **What "Saved" means.** The status bar shows "Saved" only for edits the server has committed this way. Edits on their way show "Saving…", and edits held in the browser show "Offline · N changes waiting". On slow storage, admins can set `durability = "normal"` (`synchronous=NORMAL`). Committed edits then still survive an app crash, but the last moments before a power loss can be lost, and the status bar says "Saved (crash-safe)" instead.
+- **What "Saved" means.** The status bar shows "Saved" only for edits the server has committed this way. Edits on their way show "Saving…", and edits held in the browser show "Offline, N changes waiting". On slow storage, admins can set `durability = "normal"` (`synchronous=NORMAL`). Committed edits then still survive an app crash, but the last moments before a power loss can be lost, and the status bar says "Saved (crash-safe)" instead.
 - All writes go through one writer thread, which serializes them and avoids `SQLITE_BUSY`. Reads use per-thread connections.
 - Collaboration operations are group-committed in batches of at most 20 ms and broadcast only after the commit.
 - Migrations are numbered SQL files in `server/docwizard/db/migrations/`, applied in order at startup and forward-only. `PRAGMA user_version` records the current one.
@@ -980,7 +999,7 @@ link-citations: true
 ### 9.6 Engine settings
 
 - **Typst**: `typst compile --root <job> --font-path <layout>/fonts --ignore-system-fonts <file>.typ`. Typst cannot read files outside `--root`. The worker has no network, so any Typst packages a layout uses (`@preview/…`) must be in the shared, read-only package cache (`--package-cache-path`). Admins install them from the admin area, and the app downloads them into the shared volume.
-- **LaTeX**: `latexmk -lualatex -interaction=nonstopmode -halt-on-error -synctex=1 -no-shell-escape`, with kpathsea's paranoid mode twice over: the worker writes a `texmf.cnf` of the job's own (`openin_any = p`, `openout_any = p`, `shell_escape = f`; owned by the supervisor, read-only for the job) and puts it first with `TEXMFCNF=<job>/texmf-cnf:`, and sets the same values in the environment, which takes precedence. `TEXMFOUTPUT` is the job directory, so TeX reads and writes nothing outside it and no dot files.
+- **LaTeX**: `latexmk -lualatex -interaction=nonstopmode -halt-on-error -synctex=1 -no-shell-escape` (for `.tex` documents `-f` instead of `-halt-on-error`: a mistake doesn't cost the whole PDF; the step's `keep_going` names the PDF, and if it was made the job succeeds and carries the errors), with kpathsea's paranoid mode twice over: the worker writes a `texmf.cnf` of the job's own (`openin_any = p`, `openout_any = p`, `shell_escape = f`; owned by the supervisor, read-only for the job) and puts it first with `TEXMFCNF=<job>/texmf-cnf:`, and sets the same values in the environment, which takes precedence. `TEXMFOUTPUT` is the job directory, so TeX reads and writes nothing outside it and no dot files.
 - **Links out of the job**: Typst's `--root` and kpathsea check paths, not where symlinks lead. Before every Typst and TeX step the worker kills what is left of earlier steps and removes, as the job's user, every symlink in the job directory that resolves outside it. It also refuses Typst runs without `--root` inside the job, and font folders outside the job, the render cache and the shared fonts, or with links leading out of them.
 - **Leftovers**: at startup the worker deletes job directories older than a minute that a restart interrupted (taking them over with `CAP_CHOWN`/`CAP_FOWNER` first), and hands younger ones back to the app.
 - **pandoc**: `meta` and `bib2csl` jobs run with `--sandbox`. Render jobs rely on the worker sandbox, because `--sandbox` doesn't restrict filters or PDF production and would block layout resources and images.
@@ -1369,7 +1388,7 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 
 ### 14.3 Recent documents
 
-`recent` is updated whenever a user opens a document. The home page shows pinned documents first, then the last 20 opened, then all projects. The list is mirrored in IndexedDB, so it appears instantly and works offline. Guests' recent documents are stored only in their browser.
+`recent` is updated whenever a user opens a document. The home page lists pinned documents first, then the last opened, 20 in all of which six show until *Show all*, then all projects. The list is mirrored in IndexedDB, so it appears instantly and works offline. Guests' recent documents are stored only in their browser.
 
 ### 14.4 Publishing
 
@@ -1479,7 +1498,7 @@ The goal is to own as little difficult code as possible, not to minimize the pac
 | pandoc (WebAssembly, optional) | PDF preview made in the browser ([§6.4](#64-preview)) | When chosen | GPL-2.0-or-later |
 | typst.ts web compiler (optional) | Typst in the browser for that preview | When chosen | Apache-2.0 |
 | @bjorn3/browser_wasi_shim (optional) | WASI for pandoc in the browser | When chosen | MIT or Apache-2.0 |
-| Tinos, Carlito, Cousine, Noto Serif, Noto Sans (optional) | Fonts for that preview | When chosen | Apache-2.0, OFL-1.1 |
+| Tinos, Carlito, Cousine, Noto Serif, Noto Sans, Libertinus Serif, New Computer Modern, DejaVu Sans Mono (optional) | Fonts for that preview | When chosen | Apache-2.0, OFL-1.1, GUST Font License, Bitstream Vera |
 
 The exact package list and versions are recorded in `web/vendor/MANIFEST`.
 
@@ -1973,11 +1992,11 @@ Text tokens meet WCAG AA (≥ 4.5:1) and control borders meet the 3:1 rule for U
   - tables span the full width with 16px side padding;
   - settings and admin forms are at most 40rem wide;
   - editor text is at most 72ch wide, centered when the preview is closed.
-- **One breakpoint, at 900px.** Below it, the editor/preview split becomes an "Edit · Preview" switch, and side panels (outline, comments) open over the editor at full width.
+- **One breakpoint, at 900px.** Below it, the editor/preview split becomes an "Edit / Preview" switch, and side panels (outline, comments) open over the editor at full width.
 
 ### 25.6 Screens
 
-Home: a line of filters (text, tag, layout, *Shared with me*, *Archived (n)*), then recent documents and projects, two plain tables; a project's tags follow its name as muted `#tag` links that filter by the tag, and *Organize* sets the tags and archives it.
+Home: recent documents (the first six; *Show all* opens the rest) and projects, two plain tables in a column at most 50rem wide, with the top bar and footer lined up with it. The filters (text, tag, layout, *Shared with me*, *Archived (n)*) stand in the Projects heading and act on projects only. On phones each row has a muted second line with what the hidden columns say, and long names end in an ellipsis; a project's tags follow its name as muted `#tag` links that filter by the tag, and *Organize* sets the tags and archives it.
 
 ```text
 DocWizard                                     [ Search…        ]   New project   Jane ▾
@@ -2009,7 +2028,7 @@ Projects / Urban infrastructure / paper.md  ● ● Jane, Ali  Saved  Comments  
   never see.                                 │   never see.
                                             │
 ──────────────────────────────────────────────────────────────────────────────────────
-1 248 words · Markdown · term-paper · Nextcloud synced 1 min ago
+1 248 words   Markdown   term-paper   Nextcloud synced 1 min ago
 ```
 
 Project: the project's name with its layout, documents and members underneath, *Available offline* and *Download as .zip* beside it; the files as a table with *Upload files* and *Create document*; then the settings (layout and language, members, share links, sync, trash, the project itself) in columns, each set apart by a line and its heading.
@@ -2047,7 +2066,7 @@ Editor font    [ Sans ▾ ]   Size [ 17 ▾ ]
 | Menu | `popover` element, `--bg` fill, 1px `--line` border, 28px rows, `--hover` on the hovered item |
 | Toast | One line at the bottom left, text only, 1px `--line` border. Disappears after 4 s; errors stay until dismissed. At most one at a time |
 | Presence | 8px dots in collaborator colors followed by names. No avatars |
-| Status | Plain text: "Saved", "Saving…", "Offline · 3 changes waiting", "Reconnecting…" |
+| Status | Plain text: "Saved", "Saving…", "Offline, 3 changes waiting", "Reconnecting…" |
 | Splitter | 1px `--line`, 8px invisible hit area |
 | Badge | Muted text in parentheses, e.g. "(guest)". No pills |
 

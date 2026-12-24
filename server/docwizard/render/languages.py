@@ -52,7 +52,7 @@ def choices() -> list[tuple[str, str]]:
     for tag, entry in langs.items():
         native = entry.get("native") or entry.get("name") or tag
         name = entry.get("name") or tag
-        out.append((tag, native if native == name else f"{native} · {name}"))
+        out.append((tag, native if native == name else f"{native} – {name}"))
     return sorted(out, key=lambda item: item[1].lower())
 
 

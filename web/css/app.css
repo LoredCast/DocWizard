@@ -110,6 +110,8 @@
   .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; max-width: 100%; }
   .actions form.inline { display: contents; }
   .content { padding-bottom: 32px; min-width: 0; }
+  /* Facts side by side are set apart by space, never by dots or bars. */
+  .gap { margin-left: 12px; }
   .pad { padding: 0 16px; }
   .narrow { max-width: 40rem; padding: 0 16px; margin: 24px auto; }
   .qr-box { width: 220px; max-width: 100%; }
@@ -300,11 +302,12 @@
     .crumbs:has(> :nth-child(5)) > .wordmark, .crumbs:has(> :nth-child(5)) > .wordmark + span { display: none; }
     .page:not(.editor-page) .toolbar { flex-wrap: wrap; gap: 8px; padding: 6px 16px; }
     .page:not(.editor-page) .actions { flex-wrap: wrap; }
-    /* With a search field (home, search): search, New project and the account in one line. */
-    .page:not(.editor-page) .toolbar:has(.toolbar-search) { flex-wrap: nowrap; }
-    .toolbar:has(.toolbar-search) .crumbs:not(:has(> :nth-child(2))) { display: none; }
-    .toolbar:has(.toolbar-search) .actions { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
-    .toolbar:has(.toolbar-search) form.inline { display: flex; flex: 1 1 auto; min-width: 0; }
+    /* With a search field (home, search): the name, New project and the account in one line, the
+       search and Import Word below. */
+    .toolbar:has(.toolbar-search) .actions { display: contents; }
+    .toolbar:has(.toolbar-search) .crumbs { flex: 1 1 auto; }
+    .toolbar:has(.toolbar-search) form[role="search"] { display: flex; order: 1; flex: 1 1 55%; min-width: 0; }
+    .toolbar:has(.toolbar-search) .home-import { order: 2; }
     .statusbar { gap: 4px 10px; padding: 4px 12px; }
     .editor-page > .statusbar { gap: 10px; }
     .editor-page > .statusbar > #doc-kind,
@@ -321,11 +324,39 @@
   .toolbar-search { width: min(16rem, 40vw); min-width: 0; }
   @media (max-width: 640px) { .toolbar-search { width: 100%; flex: 1 1 auto; } }
   /* Organizing the home page (§6.2): one line of filters; tags as muted links after the name. */
-  .home-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 16px 0 0; }
+  .home-filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: flex-end; flex: 1 1 24rem; min-width: 0; }
   .home-filter input[type="search"] { flex: 0 1 16rem; min-width: 8rem; }
   .home-filter select { flex: 0 1 auto; max-width: 12rem; }
   .home-filter [hidden] { display: none; }
-  @media (max-width: 640px) { .home-filter input[type="search"] { flex: 1 1 100%; } .home-filter select { flex: 1 1 8rem; max-width: none; } }
+  .list-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 24px 0 8px; }
+  .list-head h2 { margin: 0; flex: none; }
+  /* The home page's lists: a column wide enough to read across, long names cut with an ellipsis. */
+  .home { width: 100%; max-width: 50rem; margin: 0 auto; }
+  body:has(> .home) > :is(.toolbar, .statusbar) { padding-inline: max(16px, calc(50% - 25rem + 16px)); }
+  .home-list { table-layout: fixed; }
+  .home-list th:nth-child(2) { width: 22%; }
+  .home-list th:nth-child(3) { width: 16%; }
+  .home-list th:nth-child(4) { width: 15%; }
+  .home-list .act { width: 7.5rem; }
+  .home-list td { white-space: nowrap; }
+  .home-list td.name, .home-list td.clip, .row-name > * { overflow: hidden; text-overflow: ellipsis; }
+  .row-name { display: flex; align-items: baseline; }
+  .row-name > a { flex: 0 1 auto; min-width: 4rem; }
+  .row-name > span { flex: 0 2 auto; min-width: 0; margin-left: 4px; }
+  .home-list .row-sub { display: none; }
+  @media (max-width: 640px) {
+    .list-head { margin-top: 20px; }
+    .home-filter { flex: 1 1 100%; }
+    .home-filter input[type="search"] { flex: 1 1 100%; }
+    .home-filter select { flex: 1 1 8rem; max-width: none; }
+    /* What the hidden columns say goes under the name. */
+    .home-list .act { width: 6.5rem; }
+    #recent-table thead { display: none; }
+    .home-list td { padding-top: 6px; padding-bottom: 6px; }
+    .home-list .row-sub { display: flex; gap: 12px; margin-top: 1px; color: var(--muted); font-size: 13px; }
+    .home-list .row-sub > span { flex: none; }
+    .home-list .row-sub > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
   th a.sort-link { color: inherit; }
   td .tags a.tag { color: var(--muted); margin-left: 4px; font-size: 13px; }
   td .tags a.tag:hover { color: var(--accent); }
@@ -730,7 +761,7 @@
   .dw-popover.wide { width: min(28rem, calc(100% - 16px)); }
   .dw-popover.sheet { inset: auto 0 0 0; width: auto; max-height: 70%; overflow: auto; border-width: 1px 0 0; border-radius: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .dw-popover .form { gap: 10px; }
-  .dw-popover input, .dw-popover textarea { width: 100%; }
+  .dw-popover input:not([type="checkbox"], [type="radio"]), .dw-popover textarea { width: 100%; }
   .dw-popover textarea { resize: vertical; min-height: 5rem; }
   .dw-popover .hint { margin: 0; }
   .dw-insert-menu { padding: 0; grid-template-columns: minmax(0, 1fr); }
@@ -881,6 +912,120 @@
   #editor .cm-math-block { display: block; text-align: center; }
   #editor .cm-task { margin: 0 4px 0 0; vertical-align: middle; }
   #editor .cm-latex-cmd { color: var(--accent); }
+  #editor .cm-latex-name { color: var(--ok); }
+  /* LaTeX as it reads (§6.3) */
+  #editor .cm-latex-visual .cm-content { max-width: 46rem; }
+  #editor .cm-latex-visual .cm-latex-cmd { opacity: .85; }
+  #editor .cm-latex-heading { padding-top: .5em; }
+  #editor .cm-latex-heading .cm-latex-label { font-size: 11px; font-weight: 400; }
+  #editor .cm-latex-underline { text-decoration: underline; }
+  #editor .cm-latex-code { font-family: var(--mono); font-size: .9em; background: var(--hover); border-radius: 3px; }
+  #editor .cm-latex-smallcaps { font-variant: small-caps; }
+  #editor .cm-latex-sup { vertical-align: super; font-size: .75em; }
+  #editor .cm-latex-sub { vertical-align: sub; font-size: .75em; }
+  #editor .cm-latex-sans { font-family: var(--font); }
+  #editor .cm-latex-mark { background: color-mix(in srgb, var(--warn, #d9a400) 30%, transparent); }
+  #editor .cm-latex-click { cursor: pointer; }
+  #editor .cm-latex-label { color: var(--muted); font: 11px var(--mono); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin: 0 4px; white-space: nowrap; }
+  #editor .cm-latex-setting { color: var(--muted); font: 11px var(--mono); padding: 0 2px; }
+  #editor .cm-latex-tag { color: var(--muted); font: 12px var(--font); }
+  #editor .cm-latex-file { color: var(--muted); font: 12px var(--mono); border: 1px dashed var(--edge); border-radius: var(--radius); padding: 2px 8px; }
+  #editor .cm-latex-include { display: inline-block; font-size: .95em; border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 10px; }
+  #editor .cm-latex-block { display: inline-block; color: var(--muted); font: 13px var(--font); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 10px; }
+  #editor .cm-latex-page { border-width: 1px 0 0; border-style: dashed; border-radius: 0; width: 100%; text-align: center; padding: 0; line-height: 1.2; font-size: 11px; }
+  #editor .cm-latex-bullet { display: inline-block; min-width: 1.4em; color: var(--muted); }
+  #editor .cm-latex-bullet.numbered { min-width: 1.8em; }
+  #editor .cm-line.cm-latex-li-1 { padding-left: 2em; }
+  #editor .cm-line.cm-latex-li-2 { padding-left: 3.8em; }
+  #editor .cm-line.cm-latex-li-3 { padding-left: 5.6em; }
+  #editor .cm-line.cm-latex-li-4 { padding-left: 7.4em; }
+  #editor .cm-line.cm-latex-thin { line-height: .5; font-size: .6em; }
+  #editor .cm-line.cm-latex-envline { line-height: 1.3; }
+  #editor .cm-line.cm-latex-quote { padding-left: 1.6em; padding-right: 1.6em; border-left: 3px solid var(--line); }
+  #editor .cm-line.cm-latex-theorem { padding-left: 1em; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  #editor .cm-line.cm-latex-abstract { padding-left: 2em; padding-right: 2em; font-size: .95em; }
+  #editor .cm-line.cm-latex-center { text-align: center; }
+  #editor .cm-line.cm-latex-right { text-align: right; }
+  #editor .cm-latex-equation { position: relative; padding: 6px 3em; text-align: center; overflow-x: auto; cursor: text; border-radius: var(--radius); }
+  #editor .cm-latex-equation:hover { background: var(--hover); }
+  #editor .cm-latex-equation math { font-size: 1.1em; }
+  #editor .cm-latex-eqno { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  /* The editor measures blocks without their margins, so the frame around each is drawn inside it. */
+  #editor .cm-latex-setup, #editor .cm-latex-table, #editor .cm-figure.cm-latex-figure { position: relative; margin: 0; border: 0; }
+  #editor .cm-latex-setup::before, #editor .cm-latex-table::before, #editor .cm-latex-figure::before { content: ""; position: absolute; inset: 5px 0; border: 1px solid var(--line); border-radius: var(--radius); pointer-events: none; }
+  #editor .cm-latex-setup { padding: 22px 16px 14px; font-family: var(--font); text-align: center; }
+  #editor .cm-figure.cm-latex-figure { padding: 14px 8px; }
+  #editor .cm-latex-figure .cm-figure-more { top: 10px; }
+  #editor .cm-latex-setup input { width: 100%; min-height: 0; border: 1px solid transparent; background: transparent; color: var(--fg); font: inherit; text-align: center; padding: 3px 6px; }
+  #editor .cm-latex-setup input:hover:not(:disabled) { border-color: var(--line); }
+  #editor .cm-latex-setup input:focus { border-color: var(--accent); outline: none; }
+  #editor .cm-latex-setup input.cm-latex-title { font-size: 1.5em; font-weight: 600; }
+  #editor .cm-latex-setup-row { display: flex; gap: 8px; }
+  #editor .cm-latex-setup-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
+  #editor .cm-latex-setup-foot button { min-height: 0; padding: 0; font-size: 12px; }
+  #editor .cm-tooltip.cm-latex-setup-close { border: 0; background: none; }
+  #editor .cm-latex-pictures { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  #editor .cm-latex-pictures .cm-figure-img { flex: 1 1 8rem; }
+  #editor .cm-latex-figure select { min-height: 28px; font: 12px var(--font); }
+  #editor .cm-latex-table { padding: 13px 8px; font-family: var(--font); }
+  #editor .cm-latex-table-scroll { overflow-x: auto; }
+  #editor .cm-latex-table:not(:hover, .active)::before { border-color: transparent; }
+  #editor .cm-latex-table table { border-collapse: collapse; margin: 0 auto; min-width: 50%; }
+  #editor .cm-latex-table td { padding: 3px 10px; min-width: 4rem; cursor: text; vertical-align: top; border: 1px solid color-mix(in srgb, var(--line) 45%, transparent); border-width: 0 1px; }
+  #editor .cm-latex-table td:first-child { border-left: 0; }
+  #editor .cm-latex-table td:last-child { border-right: 0; }
+  #editor .cm-latex-table tr.rule-above td { border-top: 1px solid var(--fg); }
+  #editor .cm-latex-table tr.rule-below td { border-bottom: 1px solid var(--fg); }
+  #editor .cm-latex-table td:hover { background: var(--hover); }
+  #editor .cm-latex-table td:focus-within { background: var(--sel); outline: 1px solid var(--accent); }
+  #editor .cm-latex-table textarea { display: block; width: 100%; min-width: 6rem; min-height: 0; field-sizing: content; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: var(--fg); font: inherit; text-align: inherit; }
+  #editor .cm-latex-table-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  #editor .cm-latex-dressed { padding: 3px 7px; font-size: .95em; line-height: 1.4; cursor: text; border-radius: var(--radius); }
+  #editor .cm-latex-dressed:hover { background: var(--hover); }
+  #editor .cm-latex-figure .cm-latex-dressed { text-align: center; }
+  #editor .cm-latex-table-head .cm-latex-dressed { flex: 1; }
+  #editor .cm-latex-visual [hidden] { display: none; }
+  #editor .cm-latex-table-n { font-size: 13px; white-space: nowrap; }
+  #editor .cm-latex-table-caption { flex: 1; min-width: 0; min-height: 0; border: 1px solid transparent; background: transparent; color: var(--fg); font: inherit; font-size: .95em; padding: 2px 6px; }
+  #editor .cm-latex-table-caption:hover:not(:disabled) { border-color: var(--line); }
+  #editor .cm-latex-table-bar { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; font-size: 12px; visibility: hidden; }
+  #editor .cm-latex-table:hover .cm-latex-table-bar, #editor .cm-latex-table.active .cm-latex-table-bar { visibility: visible; }
+  #editor .cm-latex-table-bar button { border-color: transparent; min-height: 24px; padding: 0 6px; font-size: 12px; }
+  #editor .cm-latex-table-bar .danger-text { margin-left: auto; }
+  @media (pointer: coarse) { #editor .cm-latex-table-bar { visibility: visible; } #editor .cm-latex-table-bar button { min-height: var(--control); } }
+  #editor .cm-tooltip.cm-latex-mathtip { padding: 6px 12px; border-radius: var(--radius); box-shadow: 0 2px 8px rgb(0 0 0 / .2); max-width: min(40rem, 90vw); overflow: auto; }
+  #editor .cm-latex-mathtip:empty { display: none; }
+  #editor .cm-latex-mathtip.unfinished { opacity: .55; }
+  .cm-latex-info { padding: 4px 8px; }
+  #editor .cm-latex-start { padding: 24px 8px; font-family: var(--font); }
+  #editor .cm-latex-start-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 8px; max-width: 44rem; }
+  #editor .cm-latex-start-list button { height: auto; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; white-space: normal; }
+  .format-bar .latex-heading { min-width: 7.5rem; justify-content: flex-start; }
+  /* What is wrong, in the text and as a list */
+  #editor .cm-problem { text-decoration: underline wavy var(--danger) 1px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+  #editor .cm-problem.warning { text-decoration-color: #c98a00; }
+  #editor .cm-problem-gutter { min-width: 0; }
+  .cm-problem-mark { font-size: 10px; color: var(--danger); cursor: default; padding: 0 2px; }
+  .cm-problem-mark.warning { color: #c98a00; }
+  .cm-problem-cards { max-width: min(26rem, 90vw); }
+  .cm-problem-card { padding: 6px 10px; font: 14px/1.4 var(--font); }
+  .cm-problem-card p { margin: 2px 0 4px; }
+  .cm-problem-card .row { margin-top: 4px; }
+  .cm-problem-raw { font: 12px var(--mono); overflow-wrap: anywhere; }
+  .latex-problems { flex: none; max-height: 40%; overflow: auto; border-top: 1px solid var(--line); background: var(--bg); }
+  .latex-problems[hidden] { display: none; }
+  .pane:has(.latex-problems) ~ .statusbar > #diagnostic, .editor-page:has(.latex-problems) > .statusbar > #diagnostic { cursor: pointer; }
+  .latex-problems-head { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .latex-problems-head .spacer { flex: 1; }
+  .latex-problems ul { margin: 0; }
+  .latex-problems li { padding: 0 6px; border-bottom: 1px solid var(--line); border-left: 3px solid #c98a00; }
+  .latex-problems li.is-error { border-left-color: var(--danger); }
+  .latex-problems > p { padding: 8px 16px; margin: 0; }
+  .latex-problem { flex: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .latex-problem > .link { flex: none; padding: 6px 8px; min-height: 0; }
+  .dw-xref input[type="search"] { width: 100%; margin-bottom: 6px; }
+  .dw-cite-form { margin-bottom: 6px; }
+  .dw-cite-form input { flex: 1; min-width: 0; width: auto; }
   #editor .cm-comment { color: var(--muted); }
   #editor .cm-remote-cursor { position: relative; border-left: 2px solid var(--peer); margin-left: -1px; margin-right: -1px; }
   #editor .cm-remote-sel { border-bottom: 2px solid var(--peer); }
@@ -957,9 +1102,6 @@
 }
 
 @layer components {
-  /* Import Word on the home page: in the toolbar on wide screens, in the New project dialog on phones. */
-  @media (max-width: 640px) { .home-import { display: none; } }
-
   /* The document's name in the breadcrumb opens the Chapters drawer. */
   .crumbs .crumb-doc {
     font: inherit; font-weight: 600; color: var(--fg); background: none; border: 0; padding: 0 2px; min-height: 0;
@@ -1039,8 +1181,7 @@
   .project-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
   .project-title { min-width: 0; }
   .project-title h1 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
-  .project-meta { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 4px 0 0; font-size: 13px; }
-  .project-meta > span + span::before { content: "·"; margin-right: 8px; }
+  .project-meta { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 4px 0 0; font-size: 13px; }
   /* Sections are set apart by a line and their heading (§25.1: lines, not boxes). */
   .card { border-top: 1px solid var(--line); padding: 12px 0 0; min-width: 0; }
   .card > :last-child { margin-bottom: 0; }

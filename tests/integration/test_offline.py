@@ -107,4 +107,7 @@ async def test_responsive_toolbar_and_markdown_bar_render(client):
     assert 'id="format-bar" role="toolbar" aria-label="Formatting" hidden' not in editor
     await client.post(f"/api/projects/{pid}/documents", json={"path": "main.tex", "text": "\\documentclass{article}"})
     tex = (await client.get(f"/p/{pid}/main.tex")).text
-    assert 'id="format-bar" role="toolbar" aria-label="Formatting" hidden' in tex
+    assert 'id="format-bar" role="toolbar" aria-label="Formatting" hidden' not in tex
+    await client.post(f"/api/projects/{pid}/documents", json={"path": "refs.bib", "text": ""})
+    bib = (await client.get(f"/p/{pid}/refs.bib")).text
+    assert 'id="format-bar" role="toolbar" aria-label="Formatting" hidden' in bib

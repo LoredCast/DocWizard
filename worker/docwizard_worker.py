@@ -297,6 +297,7 @@ async def _tail(stream: asyncio.StreamReader) -> bytes:
 _TYPST_ERR = re.compile(r"^(error|warning): (.+)$")
 _TYPST_LOC = re.compile(r"┌─ (.+?):(\d+):(\d+)")
 _TEX_FILE_LINE = re.compile(r"^(?:\./)?([^:\s]+\.(?:tex|sty|cls)):(\d+): (.+)$")
+_TEX_BANNER = re.compile(r"^This is (LuaHBTeX|LuaTeX|XeTeX|pdfTeX|e-TeX|TeX)\b")
 _TEX_WARNING = re.compile(r"^(LaTeX|Package \w+) Warning: .*(undefined|multiply defined)")
 
 
@@ -317,6 +318,9 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
             diags.append(d)
     elif tool == "latexmk":
         seen = set()
+        # latexmk runs TeX until the references settle; only the last run says what is still wrong.
+        runs = [i for i, line in enumerate(lines) if _TEX_BANNER.match(line)]
+        lines = lines[runs[-1]:] if runs else lines
         for i, line in enumerate(lines):
             m = _TEX_FILE_LINE.match(line.strip())
             if m:
@@ -331,8 +335,19 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
                         break
             elif _TEX_WARNING.search(line):
                 d = {"tool": "latex", "severity": "warning", "message": line.strip()}
+                loc = re.search(r"on input line (\d+)", line)
+                if loc:
+                    d["line"] = int(loc.group(1))
             else:
                 continue
+            if d["severity"] == "error":
+                # "l.12 Hello \\foo": the text TeX had read when it stopped ends with the culprit.
+                for nxt in lines[i + 1:i + 12]:
+                    loc = re.match(r"^l\.\d+ ?(.*)$", nxt)
+                    if loc:
+                        if loc.group(1).strip():
+                            d["context"] = loc.group(1).strip()[-120:]
+                        break
             key = (d.get("line"), d["message"])
             if key not in seen:
                 seen.add(key)
@@ -347,6 +362,23 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
     for d in diags[:MAX_DIAG]:
         d["message"] = d["message"][:MAX_MESSAGE]
     return diags[:MAX_DIAG]
+
+
+def _has_pdf(job_dir: Path, name: object) -> bool:
+    """Whether a build that reported errors still made its PDF, a regular file inside the job."""
+    if not isinstance(name, str) or not name:
+        return False
+    path = job_dir / name
+    if not _inside(str(path), [os.path.realpath(job_dir)]):
+        return False
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+        with open(path, "rb") as f:
+            f.seek(-1024, os.SEEK_END)
+            return b"%%EOF" in f.read()
+    except OSError:
+        return False
 
 
 class Worker:
@@ -437,6 +469,7 @@ class Worker:
             "TEXMFCNF": f"{job_dir}/texmf-cnf:",
             "TYPST_PACKAGE_CACHE_PATH": str(self.cache_dir / "typst-packages"),
             "TEXMFOUTPUT": str(job_dir),
+            "max_print_line": "1000",  # messages on one line each, for parse_diagnostics
         }
         diagnostics: list[dict] = []
         for step in job.get("steps", []):
@@ -494,6 +527,9 @@ class Worker:
             if tool == "latexmk":  # TeX reports errors on stdout
                 text = stdout.decode("utf-8", "replace") + "\n" + text
             diagnostics += parse_diagnostics(tool, text)
+            if proc.returncode != 0 and _has_pdf(job_dir, step.get("keep_going")) \
+                    and any(d["severity"] == "error" for d in diagnostics):
+                continue  # a PDF with mistakes in it, and the list of them
             if proc.returncode != 0:
                 if not any(d["severity"] == "error" for d in diagnostics):
                     diagnostics.append({"tool": tool, "severity": "error",
