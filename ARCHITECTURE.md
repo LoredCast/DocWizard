@@ -1545,6 +1545,12 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile.app }
     restart: unless-stopped
     user: "10001:10001"          # docwizard-app
+    read_only: true              # writes only to the volumes and /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: ${DOCWIZARD_APP_MEMORY:-2g}
+    tmpfs: ["/tmp"]
     volumes:
       - data:/var/lib/docwizard
       - publish:/var/lib/docwizard-publish
@@ -1577,6 +1583,13 @@ services:
     image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-proxy:${DOCWIZARD_TAG:-main}
     build: { context: .., dockerfile: deploy/Dockerfile.proxy }
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 512m
+    tmpfs: ["/tmp", "/config"]
     ports:
       - "${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
       - "${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
