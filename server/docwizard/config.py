@@ -84,6 +84,7 @@ class RenderConfig:
     concurrency: int = 2  # jobs at once; give the worker the same number (DOCWIZARD_WORKER_CONCURRENCY)
     timeout_seconds: int = 90  # users.render_timeout_seconds overrides it for the projects someone owns
     memory_mb: int = 1536
+    disk_mb: int = 2048  # what one render may write in total
     preview_debounce_ms: int = 300
     default_layout: str = "default"
     # Fairness (§9.2). Slots kept for quick targets (HTML, Typst PDF, Word...), so LaTeX builds can't
@@ -133,6 +134,7 @@ class SyncConfig:
     folder_roots: list[str] = field(default_factory=list)
     # Git repositories over HTTPS (§12.7). Needs the git command on the app's PATH.
     git: bool = True
+    git_max_mb: int = 500  # the largest repository, both as sent and as files
 
 
 @dataclass

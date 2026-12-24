@@ -90,7 +90,7 @@ def register(app) -> None:
         policy = app.net
         try:
             resp = await asyncio.to_thread(policy.fetch, "GET", url, headers={"Accept": "text/csv, text/plain, */*"},
-                                           timeout=TIMEOUT, max_bytes=MAX_BYTES)
+                                           timeout=TIMEOUT, total=TIMEOUT, max_bytes=MAX_BYTES)
         except (PolicyError, FetchError, OSError) as exc:
             await _status(doc["id"], f"error: {exc}"[:300])
             raise HTTPError(502, "fetch_failed", f"The address couldn't be fetched: {exc}") from None

@@ -829,8 +829,10 @@ flowchart LR
 - **Job isolation (baseline, every deployment).** The boundary is the job, not the worker container. Every job runs as its own Unix user, taken from a pool with one user id per concurrency slot (for example 20000–20003):
   1. The app writes the job directory, `jobs/run/<id>/`, with `job.json`, a snapshot of the project files at that version and the resolved bibliography.
   2. The worker gives the directory to the slot's job user, with mode `0700`, and starts the tools as that user with `no_new_privs` and the `resource` limits.
-  3. When the job ends, times out or is cancelled, the worker kills every process of that user and clears the user's files from `/tmp`, the only other writable place. It then hands `out/` back to the app user. Ownership changes use `lchown` and never follow symlinks.
+  3. When the job ends, times out or is cancelled, the worker kills every process of that user and deletes the user's files in `/tmp` and `/dev/shm`, the only other writable places. It then hands `out/` back to the app user. Ownership changes use `lchown` and never follow symlinks.
   4. The app reads the outputs (without following symlinks) and deletes the job directory.
+
+  Memory, CPU time, processes and the size of one file are `resource` limits. The kernel has none for everything a job writes, so the worker counts it every two seconds, as the job's user, and stops a job that wrote more than `render.disk_mb` (2 GB) or whose files can't be counted. Of a tool's output only the last 4 MB are kept.
 
   Concurrent jobs therefore can't read, write, signal or trace each other: different users, `0700` directories. Process limits count per job. The worker's own socket (mode `0600`) is closed to jobs. As defence in depth, job ids are random 128-bit values and `jobs/run/` is mode `0711`, so its entries can't be listed.
 - **Namespaces (extra layer):** where bubblewrap can run (bare metal, or Docker with a seccomp profile that allows user namespaces), each job also gets its own mount and PID namespace and sees only its directory and a read-only toolchain.
@@ -853,7 +855,7 @@ Example `job.json`:
   "layout": "3f9a…",
   "bibliography": ["refs.json"],
   "options": {"fontsize": "12pt", "linestretch": 1.5},
-  "limits": {"cpu_seconds": 60, "memory_mb": 1536, "wall_seconds": 90}
+  "limits": {"cpu_seconds": 60, "memory_mb": 1536, "disk_mb": 2048, "wall_seconds": 90}
 }
 ```
 
@@ -1242,6 +1244,7 @@ A target can be one branch of a git repository over HTTPS (GitHub, GitLab, Gitea
 - An empty repository or a missing branch is created by the first push. The clone is a cache: if it's missing, the next run clones again and starts without bases, so files on both sides are compared by content.
 - Files whose names start with a dot (`.github/`, `.gitignore`) stay in git and aren't imported. Files that the repository's `.gitignore` excludes stay in the clone but are never committed.
 - **Isolation:** git runs with no system or user configuration, no hooks, no credential helpers, no terminal prompts, `core.symlinks=false` and no submodules. Only `https://` remotes are accepted, plus `http://` for hosts an admin allowed. The host is checked with the outbound request policy ([§15](#15-security-model)) and git is pinned to the address that passed (`http.curloptResolve`), so a DNS change can't redirect it; redirects aren't followed. The token reaches git as an HTTP header through its environment (`GIT_CONFIG_*`), never on its command line, and is masked in errors.
+- **Size**: a repository may have at most `sync.git_max_mb` (500 MB) and 50,000 files. Each fetch arrives as one pack file, which can't grow past the limit, and the branch's files are added up before they are written out, because a small pack can hold huge ones. Packs nothing uses any more are dropped after about twenty fetches.
 - Git sync needs the `git` command on the app's path (the container image includes it). `sync.git = false` turns it off.
 
 ## 13. Accounts, authentication and authorization
@@ -1391,7 +1394,7 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 | Stored XSS via uploaded assets or exported files (HTML, SVG) opened on the app origin | Only PDFs and raster images are served inline. Everything else is sent as an attachment, and every response except PDFs carries `Content-Security-Policy: sandbox`, plus `nosniff` and `Cross-Origin-Resource-Policy: same-origin` ([§7.5](#75-http-api)) |
 | XSS in the app itself | Jinja2 templates with autoescaping always on; DOM built with `textContent` and `<template>`. CSP with a fresh nonce per response: `default-src 'self'; script-src 'self' 'nonce-…' 'wasm-unsafe-eval'; style-src 'self' 'nonce-…'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' <preview origin>; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. The nonce goes on the inline import map ([§6.1](#61-constraints)), and CodeMirror's injected styles get it via `EditorView.cspNonce`. Style attributes are allowed because editor decorations and Temml's MathML may set them, and style attributes can't run script |
 | Path traversal, symlinks, zip slip | Normalized relative paths, `O_NOFOLLOW`, resolved paths must stay inside the project, zip imports checked entry by entry |
-| SSRF via user-supplied URLs (WebDAV, Zotero, OIDC discovery) | `netpolicy.py` resolves each host once and refuses private, loopback, link-local and cloud metadata addresses unless an admin allows them (common for a Nextcloud on the LAN). It then connects to the validated IP itself, through a custom `HTTPSConnection` that keeps the original hostname for SNI, certificate verification and the `Host` header. A DNS change between check and connect (DNS rebinding) therefore has no effect. Every redirect goes through the same check, and timeouts and response size limits apply |
+| SSRF via user-supplied URLs (WebDAV, Zotero, OIDC discovery) | `netpolicy.py` resolves each host once and refuses private, loopback, link-local and cloud metadata addresses unless an admin allows them (common for a Nextcloud on the LAN). It then connects to the validated IP itself, through a custom `HTTPSConnection` that keeps the original hostname for SNI, certificate verification and the `Host` header. A DNS change between check and connect (DNS rebinding) therefore has no effect. IPv6 addresses that stand for an IPv4 one (mapped, compatible, NAT64) are judged by that one. Every redirect goes through the same check, and one to another host or away from https loses every header that could hold a credential. The response size is limited, and so is the time: for each wait, for the name lookup and for the whole request |
 | Account takeover | scrypt, throttling, TOTP, session rotation, `__Host-` cookies, OIDC matched by `(iss, sub)`, no automatic linking by email |
 | CSRF and cross-site WebSocket hijacking | `SameSite=Lax`, `Origin` checks, CSRF token header |
 | Malicious collaboration updates | Role check on every push; ChangeSets validated against document length and surrogate boundaries; size and rate limits |
@@ -1577,7 +1580,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
     mem_limit: 4g
-    tmpfs: ["/tmp"]
+    tmpfs: ["/tmp:size=512m"]
     volumes:
       - jobs:/var/lib/docwizard-jobs
       - render-cache:/var/lib/docwizard-cache:ro
@@ -1739,6 +1742,7 @@ worker_socket       = "/var/lib/docwizard-jobs/worker.sock"
 concurrency         = 4
 timeout_seconds     = 90
 memory_mb           = 1536
+disk_mb             = 2048
 preview_debounce_ms = 300
 default_layout      = "default"
 fast_lane           = 1      # slots LaTeX can't take (§9.2)
