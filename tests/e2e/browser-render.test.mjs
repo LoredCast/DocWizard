@@ -36,7 +36,26 @@ async function call(method, url, body) {
   }, [method, url, body]);
 }
 
-// Renders *text* with the page's own modules and returns the PDF's text, page by page.
+// The names of the fonts in a PDF: *data* is its bytes, or a path to fetch.
+async function fontsIn(data) {
+  return page.evaluate(async (d) => {
+    const main = document.querySelector('script[type="module"][src$="/app/editor/main.js"]').src;
+    const { loadPdfJs } = await import(new URL("../preview/pdf.js", main).href);
+    const bytes = typeof d === "string" ? new Uint8Array(await (await fetch(d)).arrayBuffer()) : new Uint8Array(d);
+    const doc = await (await loadPdfJs()).getDocument({ data: bytes }).promise;
+    const names = new Set();
+    for (let i = 1; i <= doc.numPages; i++) {
+      const p = await doc.getPage(i);
+      await p.getOperatorList();
+      for (const item of (await p.getTextContent()).items) {
+        if (item.str.trim()) names.add(p.commonObjs.get(item.fontName).name.replace(/^[A-Z]{6}\+/, ""));
+      }
+    }
+    return [...names].sort();
+  }, data);
+}
+
+// Renders *text* with the page's own modules and returns the PDF's text, page by page, and its bytes.
 async function renderText(projectId, docId, text) {
   return page.evaluate(async ([p, d, s]) => {
     const main = document.querySelector('script[type="module"][src$="/app/editor/main.js"]').src;
@@ -46,12 +65,13 @@ async function renderText(projectId, docId, text) {
     try {
       const out = await r.render(s);
       const pdfjs = await loadPdfJs();
+      const bytes = [...out.pdf];
       const doc = await pdfjs.getDocument({ data: out.pdf }).promise;
       const pages = [];
       for (let i = 1; i <= doc.numPages; i++) {
         pages.push((await (await doc.getPage(i)).getTextContent()).items.map((x) => x.str).join(" "));
       }
-      return { pages };
+      return { pages, bytes };
     } catch (err) {
       return { error: String(err.message ?? err) };
     } finally {
@@ -128,5 +148,36 @@ describe("browser renderer", { skip: !INSTALLED && "the browser renderer isn't i
       await page.context().setOffline(false);
     }
     assert.deepEqual(page.problems, []);
+  });
+
+  // Typst's own fonts aren't in the WebAssembly build: without their files, serif text came out sans.
+  test("the PDF has the fonts of the server's PDF", { timeout: 180_000 }, async () => {
+    const text = `${TEXT}\nSome *slanted* and **heavy** words, \`code\` and $x^2 + \\alpha$.\n`;
+    const faces = { "Libertinus Serif": /Libertinus/, "New Computer Modern": /NewCM(?!Math)/, Tinos: /Tinos/, "Noto Serif": /NotoSerif/,
+                    "Noto Sans": /NotoSans/, Carlito: /Carlito/ };
+    const start = await call("POST", "/api/projects", { name: "Fonts", starter: true });
+    await page.goto(`/p/${start.data.id}/${start.data.mainPath}`);
+    await page.waitForSelector(".cm-content");
+    for (const [font, name] of Object.entries(faces)) {
+      const layout = await call("POST", "/api/layouts", { name: `In ${font}`, extends: "default", design: { "text.font": font } });
+      assert.ok(layout.status < 300, JSON.stringify(layout.data));
+      const made = await call("POST", "/api/projects", { name: font, layout: layout.data.id, starter: false });
+      assert.equal(made.status, 201, JSON.stringify(made.data));
+      const doc = await call("POST", `/api/projects/${made.data.id}/documents`, { path: "report.md", text });
+      const out = await renderText(made.data.id, doc.data.id, text);
+      assert.ok(!out.error, out.error);
+      const here = await fontsIn(out.bytes);
+      assert.ok(here.some((n) => name.test(n)), `${font}: ${here}`);
+      assert.ok(here.some((n) => /DejaVuSansMono/.test(n)) && here.some((n) => /NewCMMath/.test(n)), `${font}: ${here}`);
+
+      const { job } = (await call("POST", `/api/projects/${made.data.id}/export`, { doc: doc.data.id, target: "pdf-typst" })).data;
+      let state;
+      for (let i = 0; i < 300 && (!state || ["queued", "running"].includes(state.status)); i++) {
+        await page.waitForTimeout(100);
+        state = (await call("GET", `/api/jobs/${job}`)).data;
+      }
+      assert.equal(state.status, "ok", `${font}: ${JSON.stringify(state)}`);
+      assert.deepEqual(here, await fontsIn(state.url), font);
+    }
   });
 });

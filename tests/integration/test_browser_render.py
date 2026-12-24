@@ -30,6 +30,7 @@ async def test_render_kit(app, client, monkeypatch):
     assert r.status == 404 and r.json()["error"]["code"] == "not_installed"
 
     monkeypatch.setattr(browser_render, "installed", lambda: True)
+    monkeypatch.setattr(browser_render, "fonts", lambda app: ["Carlito-Bold.ttf", "LibertinusSerif-Regular.otf"])
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
     put = await client.request("PUT", f"/api/projects/{pid}/assets/figures/dot.png", body=png,
                                headers={"content-type": "image/png"})
@@ -48,6 +49,8 @@ async def test_render_kit(app, client, monkeypatch):
     for f in kit["pandoc"]["filters"]:
         assert f["type"] == "citeproc" or f["path"] in files
     assert all(not k.startswith("layout/_csl/") or k.endswith(".csl") for k in files)
+    # Every font the worker has, whatever the layout names, so the same document looks the same.
+    assert [url.rsplit("/", 1)[1] for url in kit["typst"]["fonts"]] == ["Carlito-Bold.ttf", "LibertinusSerif-Regular.otf"]
     # Unchanged: 304 with the same ETag.
     etag = r.header("etag")
     again = await client.get(url, headers={"if-none-match": etag})

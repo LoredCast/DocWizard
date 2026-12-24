@@ -100,6 +100,45 @@ FONT_FILES = [
     ("Cousine-BoldItalic.ttf", f"{GOOGLE_FONTS}/cousine/Cousine-BoldItalic.ttf",
      "848e858726fee0ae27b754e4cd6a2755209bf1428a8c91f747696d58c33906c3"),
 ]
+# The fonts built into the typst program, from the same release. The WebAssembly build has none of
+# them, so the browser renderer gets them as files.
+TYPST_ASSETS = "https://raw.githubusercontent.com/typst/typst-assets/38eadb63561c7481e08520732a3f10b926473d1f/files/fonts"
+TYPST_FONT_FILES = [
+    ("DejaVuSansMono.ttf", f"{TYPST_ASSETS}/DejaVuSansMono.ttf",
+     "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582"),
+    ("DejaVuSansMono-Bold.ttf", f"{TYPST_ASSETS}/DejaVuSansMono-Bold.ttf",
+     "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769"),
+    ("DejaVuSansMono-Oblique.ttf", f"{TYPST_ASSETS}/DejaVuSansMono-Oblique.ttf",
+     "742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0"),
+    ("DejaVuSansMono-BoldOblique.ttf", f"{TYPST_ASSETS}/DejaVuSansMono-BoldOblique.ttf",
+     "91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e"),
+    ("LibertinusSerif-Regular.otf", f"{TYPST_ASSETS}/LibertinusSerif-Regular.otf",
+     "fcf06307a77367394fcb0ccb241e59eea70dba3d732be309647611224679c733"),
+    ("LibertinusSerif-Bold.otf", f"{TYPST_ASSETS}/LibertinusSerif-Bold.otf",
+     "0264914210ed51b3231ebc92ce529e9f2e166ba9eebf0cd4a579558690a27b64"),
+    ("LibertinusSerif-Italic.otf", f"{TYPST_ASSETS}/LibertinusSerif-Italic.otf",
+     "9a393d63d6e05f620d3dc0190dfd35a8ede58c0808cf0fc9de7fcb9c723e4c24"),
+    ("LibertinusSerif-BoldItalic.otf", f"{TYPST_ASSETS}/LibertinusSerif-BoldItalic.otf",
+     "47a665259f09f554f5d133d7718cdad43ff462c6a6b2328f38023465e62d57ce"),
+    ("LibertinusSerif-Semibold.otf", f"{TYPST_ASSETS}/LibertinusSerif-Semibold.otf",
+     "a4b3f28e85881db34695c1f005e4c79233a6caf3a2bd286c9b418c025fb99308"),
+    ("LibertinusSerif-SemiboldItalic.otf", f"{TYPST_ASSETS}/LibertinusSerif-SemiboldItalic.otf",
+     "397f0d7aba35ae6a988948ae046c14c6b1e0d270fcc6e292b8bc29fd625c6101"),
+    ("NewCM10-Regular.otf", f"{TYPST_ASSETS}/NewCM10-Regular.otf",
+     "79feac95755b8df2f0be45f55bdaf6c2b3b08f58b1f67518401cf235423e0b84"),
+    ("NewCM10-Bold.otf", f"{TYPST_ASSETS}/NewCM10-Bold.otf",
+     "d86a61b9956e038b51d172f0030660caf404e1adf5a3d93266ef1790c37c1a99"),
+    ("NewCM10-Italic.otf", f"{TYPST_ASSETS}/NewCM10-Italic.otf",
+     "ecc561ea03eb21f9623a7c99a6a17e371cf8eddc53039bc347380f40ce6c4d77"),
+    ("NewCM10-BoldItalic.otf", f"{TYPST_ASSETS}/NewCM10-BoldItalic.otf",
+     "ad0b8aa45ef116f5016d51aeb90aca2a7fa3640a14d3ef9c15b9e74d1a51a041"),
+    ("NewCMMath-Regular.otf", f"{TYPST_ASSETS}/NewCMMath-Regular.otf",
+     "ad746f5307fed53d8e5d7d201f5054abe73f1f47c51040767d898e3481c6e648"),
+    ("NewCMMath-Book.otf", f"{TYPST_ASSETS}/NewCMMath-Book.otf",
+     "765b14d6f8a8d3e9b319f168cc1b10dd89df38d34108e75b44013904bb173218"),
+    ("NewCMMath-Bold.otf", f"{TYPST_ASSETS}/NewCMMath-Bold.otf",
+     "9cf39c5665ca73d4d5921628798126daa7eec4db3b83e0ca617c224d0c0ddd56"),
+]
 # Noto Serif (the University of Oxford's recommended font) and Noto Sans: static cuts from the release zips.
 FONT_ZIPS = [
     (f"{NOTO}/NotoSerif-v2.015/NotoSerif-v2.015.zip",
@@ -131,10 +170,10 @@ def _download(url: str, dest: Path, digest: str) -> None:
         sys.exit(f"{url}: checksum mismatch ({actual})")
 
 
-def install_fonts(dest: Path) -> None:
+def install_fonts(dest: Path, extra: list[tuple[str, str, str]] = ()) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        for name, url, digest in FONT_FILES:
+        for name, url, digest in [*FONT_FILES, *extra]:
             if (dest / name).is_file() and hashlib.sha256((dest / name).read_bytes()).hexdigest() == digest:
                 continue
             _download(url, Path(tmp) / name, digest)
@@ -151,7 +190,7 @@ def install_fonts(dest: Path) -> None:
     for f in dest.iterdir():
         f.chmod(0o644)
     dest.chmod(0o755)
-    print(f"installed {len(FONT_FILES) + sum(len(z[3]) for z in FONT_ZIPS)} fonts into {dest}")
+    print(f"installed {len(FONT_FILES) + len(extra) + sum(len(z[3]) for z in FONT_ZIPS)} fonts into {dest}")
 
 
 def install(name: str, url: str, digest: str, dest: Path) -> None:
@@ -208,7 +247,7 @@ def install_browser_render(dest: Path) -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(found[src])
                 target.chmod(0o644)
-    install_fonts(dest / "fonts")
+    install_fonts(dest / "fonts", TYPST_FONT_FILES)
     (dest / "VERSION").write_text(f"pandoc {PANDOC}, typst.ts 0.7.0 (Typst {TYPST}), browser_wasi_shim 0.4.2\n")
     print(f"installed the browser renderer into {dest}")
 
