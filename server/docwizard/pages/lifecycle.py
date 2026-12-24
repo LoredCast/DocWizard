@@ -21,7 +21,6 @@ from ..projects import service as svc
 
 log = logging.getLogger("docwizard.accounts")
 
-RECENT_LOGIN_SECONDS = 15 * 60  # deleting an account without a password needs a login this recent
 EXPORT_KEEP_SECONDS = 3600
 
 _BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("FxiOS/", "Firefox"),
@@ -215,13 +214,11 @@ def register(app) -> None:
             return await fail("Type your username to confirm.")
         row = await app.db.read(lambda c: users.get_by_username(c, user.username))
         if row["password_hash"] is not None:
-            if not await asyncio.to_thread(users.authenticate, row, form.get("password", "")):
-                return await fail("The current password is wrong.")
-        else:
-            created = await app.db.fetchone("SELECT created_at FROM sessions WHERE token_hash = ?",
-                                            (req.session.token_hash,))
-            if created is None or time.time() - created["created_at"] > RECENT_LOGIN_SECONDS:
-                return await fail("Log out and in again, then delete the account within 15 minutes.")
+            problem = await app.password_problem(req, form.get("password", ""))
+            if problem:
+                return await fail(problem)
+        elif not await app.recently_logged_in(req):
+            return await fail("Log out and in again, then delete the account within 15 minutes.")
         if user.totp and not await app.check_totp_code(uid, form.get("code", "").strip()):
             return await fail("The two-step login code is wrong.")
         if user.is_admin:

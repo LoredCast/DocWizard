@@ -174,6 +174,7 @@ let seq = 0;
 let shown = 0;
 let total = 0;
 let categoriesFilled = false;
+let canInstall = false;
 let searchTimer = null;
 
 function renderCatalogCard(item) {
@@ -197,7 +198,7 @@ function renderCatalogCard(item) {
              t("Uninstall"))
         : null,
     );
-  } else {
+  } else if (canInstall) {
     const installBtn = el("button", { type: "button", class: "primary" }, t("Install"));
     installBtn.addEventListener("click", () => installFromCatalog(installBtn, item));
     actions.append(installBtn);
@@ -275,6 +276,7 @@ async function loadCatalog({ reset = false, refresh = false } = {}) {
     const data = await api("GET", `/api/layouts/catalog?${params.toString()}`);
     if (mine !== seq) return;
     catalogLoaded = true;
+    canInstall = Boolean(data.canInstall);
     if (refresh) categoriesFilled = false;
     updateCategories(data.categories);
     total = data.total ?? 0;

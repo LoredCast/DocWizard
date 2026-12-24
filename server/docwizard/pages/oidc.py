@@ -14,6 +14,7 @@ from ..http.response import Response, redirect
 from .account import safe_next
 
 STATE_COOKIE = "docwizard_oidc"
+LINK_SECONDS = 300  # from confirming the password to starting at the provider
 
 
 def _username_from(value: str) -> str:
@@ -27,6 +28,7 @@ def _username_from(value: str) -> str:
 
 def register(app) -> None:
     cfg = app.cfg
+    confirmed: dict[bytes, tuple[str, float]] = {}  # session -> (provider, when), used once
 
     def fail(message: str) -> Response:
         return redirect("/login?error=" + quote(message))
@@ -34,6 +36,10 @@ def register(app) -> None:
     async def start(req: Request) -> Response:
         provider_id = req.param("provider")
         link = req.query.get("link") == "1" and req.user is not None
+        if link:
+            provider, when = confirmed.pop(req.session.token_hash, ("", 0))
+            if provider != provider_id or time.time() - when > LINK_SECONDS:
+                return redirect("/settings?error=" + quote("Confirm that it's you, then link the login.") + "#logins")
         try:
             url, pending = await app.oidc.start(provider_id, safe_next(req.query.get("next")),
                                                 req.user.id if link else None)
@@ -133,6 +139,30 @@ def register(app) -> None:
         resp.delete_cookie(STATE_COOKIE, secure=cfg.secure_cookies)
         return resp
 
+    async def link_login(req: Request) -> Response:
+        """Linking adds a way into the account, so a session alone isn't enough for it."""
+        form = await req.form()
+        provider_id = form.get("provider", "")
+        if provider_id not in app.oidc.by_id:
+            return redirect("/settings#logins")
+        row = await app.db.fetchone("SELECT password_hash IS NOT NULL AS has FROM users WHERE id = ?", (req.user.id,))
+        problem = None
+        if row["has"]:
+            problem = await app.password_problem(req, form.get("password", ""))
+        elif not await app.recently_logged_in(req):
+            problem = "Log out and in again, then link the login within 15 minutes."
+        if problem:
+            return await app.render_settings(req, 400, link_error=problem)
+        now = time.time()
+        for key in [k for k, (_, when) in confirmed.items() if now - when > LINK_SECONDS]:
+            del confirmed[key]
+        confirmed[req.session.token_hash] = (provider_id, now)
+        # A page that moves on by itself: the CSP doesn't let a form lead to another site.
+        resp = app.page(req, "link_login.html", url=f"/login/oidc/{quote(provider_id)}?link=1",
+                        label=app.oidc.by_id[provider_id].label)
+        resp.set_header("refresh", f"0; url=/login/oidc/{quote(provider_id)}?link=1")
+        return resp
+
     async def unlink(req: Request) -> Response:
         form = await req.form()
         iid = form.get("identity_id", "")
@@ -148,3 +178,4 @@ def register(app) -> None:
     app.router.add("GET", "/login/oidc/{provider}", start, auth=False)
     app.router.add("GET", "/login/oidc/{provider}/callback", callback, auth=False)
     app.router.add("POST", "/settings/identities", unlink)
+    app.router.add("POST", "/settings/identities/link", link_login)

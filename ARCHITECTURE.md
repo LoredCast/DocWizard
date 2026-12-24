@@ -1262,15 +1262,16 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
 - **Password policy**: minimum length (default 12), checked against a bundled list of common passwords; no composition rules.
 - **Login throttling**: token buckets per account and per IP, kept in memory, with generic error messages. Registrations and reset requests have buckets of their own, per IP and per email address or name, so people signing up at the same time never share one. An IPv6 client counts by its /64 network. An address that is out of tries doesn't use up account buckets, and at 100,000 buckets the ones closest to full go first, so a flood doesn't reset the limits of those under attack.
 - **Password reset and invitations**: sent by email via `smtplib`, using single-use tokens stored hashed and valid for 1 hour. Without SMTP, admins reset passwords.
-- **Email addresses**: optional at registration, required with `accounts.require_email_verification` (which needs `[smtp]`). An address is confirmed through a single-use link (`/verify/<token>`, valid 2 days; opening it shows a button, so mail scanners confirm nothing), by a login provider that sends it without `email_verified: false`, by using a reset or invitation link mailed to it, or by an admin entering it. A changed address replaces the old one only once its link is used. No two accounts share an address (compared without case). While the setting is on, publishing, sync with outside servers and Zotero libraries wait until the address is confirmed and answer with `403 email_unverified` and a pointer to Settings; admins are exempt.
+- **Email addresses**: optional at registration, required with `accounts.require_email_verification` (which needs `[smtp]`). With mail set up, an account gets its address only once it is confirmed. Registration and settings answer the same whether the address is free or not; if another account has it, that account's owner gets a note by mail instead of a link. `/forgot` looks the account up and mails after it has answered. An address is confirmed through a single-use link (`/verify/<token>`, valid 2 days; opening it shows a button, so mail scanners confirm nothing), by a login provider that sends it without `email_verified: false`, by using a reset or invitation link mailed to it, or by an admin entering it. A changed address replaces the old one only once its link is used. No two accounts share an address (compared without case). While the setting is on, publishing, sync with outside servers and Zotero libraries wait until the address is confirmed and answer with `403 email_unverified` and a pointer to Settings; admins are exempt.
 - **Legal links**: `[legal]` `terms_url`, `privacy_url`, `imprint_url` (http or https) and `abuse_email` appear in the footer of every page, the login, registration, share and error pages included. With terms or a privacy policy set, registration says that creating an account accepts them.
 - **Anti-bot challenge** (optional): `security.captcha_provider = "turnstile"` or `"hcaptcha"` with `captcha_site_key` and `captcha_secret` shows the provider's widget on registration and password reset and checks the answer on the server through the outbound policy (§15). The widget's origin is allowed in the CSP of those pages only.
-- **TOTP** (optional): RFC 6238, implemented with `hmac`, plus one-time recovery codes. Admins can require it.
+- **TOTP**: RFC 6238, implemented with `hmac`, plus one-time recovery codes. Optional for users, though admins can require it per account. Admins need it themselves (`accounts.require_totp_for_admins`, on by default): until it is set up, they only get to their settings.
+- **Asking again**: changing the password or email address, turning off two-step login, linking an external login and deleting the account need the password again. These checks share a limit per account, so an open session can't be used to guess the password.
 
 ### 13.3 Sessions and CSRF
 
 - **Session cookie**: named `__Host-docwizard`, holding a random 256-bit token, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. The database stores only its SHA-256.
-- **Lifetime**: idle timeout of 14 days for users and 24 hours for guests (configurable). Sessions are rotated at login and when privileges change, and users can list and revoke them in settings.
+- **Lifetime**: idle timeout of 14 days for users and 24 hours for guests (configurable). However much it is used, a session ends 30 days after its login (`security.session_max_days`). Sessions are rotated at login and when privileges change, and users can list and revoke them in settings.
 - **CSRF**: unsafe requests need a matching `Origin` header and an `X-CSRF-Token` header equal to the session's CSRF token, which pages receive in a meta tag. Server-rendered forms carry it as a hidden field.
 - **WebSocket**: the upgrade checks `Origin` and the session. Open sockets are checked again whenever access may have ended: a session, user, member, project or share link was removed or changed (triggers on the database writer's connection notice every path), or the guest settings changed, and every 30 seconds for expiries and changes made from the command line. A socket whose session is gone, or whose role in an open document is no longer the one it opened with, is closed. The browser reconnects and gets the access it has now.
 
@@ -1284,7 +1285,7 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
   - `none` and HMAC algorithms are rejected.
 - **Account matching**:
   - users are matched by `(issuer, sub)`, never by email alone;
-  - linking an OIDC identity to an existing local account requires being logged in to that account, or an admin action;
+  - linking an OIDC identity to an existing local account requires being logged in to that account and entering its password again (without one: a login in the last 15 minutes), or an admin action;
   - automatic account creation is configurable per provider.
 - **Claim mapping** per provider covers username, display name, email and groups. `allowed_groups` restricts who can log in. `admin_groups` grants admin rights and is re-evaluated at every login.
 - **Logout** ends the local session. If the provider has an `end_session_endpoint`, the user is redirected there (RP-initiated logout). Back-channel logout comes later.
@@ -1682,6 +1683,7 @@ index_public_sites = true                   # search engines may index public pu
 secret_key_file        = "/run/secrets/docwizard_key"
 allow_private_outbound = ["nextcloud.lan"]          # exceptions to the SSRF policy
 session_idle_days      = 14
+session_max_days       = 30
 guest_session_hours    = 24
 captcha_provider       = ""                          # turnstile | hcaptcha
 captcha_site_key       = ""
@@ -1730,6 +1732,7 @@ user_exports        = 2      # per person, queued or running
 per_user_rpm        = 0      # renders per person per minute; 0: no limit
 latex_daily_limit   = 0      # LaTeX builds per person per day; 0: no limit
 allow_latex         = true   # users.allow_latex overrides it per account
+user_template_installs = false # everyone, not only admins, may install from latextemplates.com
 
 [assist]
 url                 = ""     # an OpenAI-compatible API for the writing helper (§8.10); empty: off

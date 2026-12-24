@@ -40,6 +40,10 @@ def can_uninstall(req: Request, layout: Layout) -> bool:
     return req.user.is_admin or src.get("installedBy") == req.user.id
 
 
+def can_install(app, req: Request) -> bool:
+    return req.user is not None and (req.user.is_admin or app.policy("user_template_installs"))
+
+
 def describe(req: Request, layout: Layout) -> dict:
     out = layout.public()
     out["editable"] = can_edit(req, layout)
@@ -56,7 +60,7 @@ def register(app) -> None:
     def styles() -> set[str]:
         return set(style_labels())
 
-    def clean_manifest(body: dict, *, current: dict | None = None) -> dict:
+    def clean_manifest(req: Request, body: dict, *, current: dict | None = None) -> dict:
         """Validate the editable parts of a custom layout's manifest."""
         manifest = dict(current or {})
         if "name" in body or current is None:
@@ -71,7 +75,8 @@ def register(app) -> None:
             manifest["description"] = desc.strip()
         if "extends" in body or current is None:
             parent = body.get("extends") or "default"
-            if not isinstance(parent, str) or not app.layouts.exists(parent):
+            if not isinstance(parent, str) or (parent != (current or {}).get("extends")
+                                               and not app.layouts.usable(parent, req.user)):
                 raise bad_request("Choose a layout to start from.")
             if current is not None and _descends_from(app, parent, current.get("id")):
                 raise bad_request("A layout can't be based on itself or on a layout based on it.")
@@ -122,7 +127,7 @@ def register(app) -> None:
         count = await app.db.fetchone("SELECT COUNT(*) AS n FROM custom_layouts WHERE owner_id = ?", (req.user.id,))
         if count["n"] >= MAX_CUSTOM_PER_USER:
             raise bad_request("You have reached the limit of layouts per account.")
-        manifest = clean_manifest(body)
+        manifest = clean_manifest(req, body)
         # A copy starts from its parent's options, so authors keep what they had.
         if "options" not in manifest:
             manifest["options"] = list(app.layouts.get(manifest["extends"]).variables)
@@ -145,7 +150,7 @@ def register(app) -> None:
         body = await req.json_object()
         current = dict(app.layouts.custom[lay.id][0])
         current["id"] = lay.id
-        manifest = clean_manifest(body, current=current)
+        manifest = clean_manifest(req, body, current=current)
         shared = lay.shared if "shared" not in body else bool(body["shared"])
         old = await app.db.fetchone("SELECT manifest_json, shared FROM custom_layouts WHERE id = ?", (lay.id,))
         await app.db.execute("UPDATE custom_layouts SET manifest_json = ?, shared = ?,"
@@ -176,7 +181,7 @@ def register(app) -> None:
         body = await req.json_object()
         target = "pdf-typst"
         draft = {"name": "Preview", "extends": body.get("extends") or "default"}
-        if not app.layouts.exists(draft["extends"]):
+        if not isinstance(draft["extends"], str) or not app.layouts.usable(draft["extends"], req.user):
             raise bad_request("Choose a layout to start from.")
         try:
             draft["design"] = designs.validate(body.get("design") or {}, styles())
@@ -213,7 +218,8 @@ def register(app) -> None:
         q = req.query.get("q", "").strip()[:200]
         category = req.query.get("category", "").strip()[:80]
         engine = req.query.get("engine", "").strip()[:20]
-        refresh = req.query.get("refresh") == "1"
+        may_install = can_install(app, req)
+        refresh = req.query.get("refresh") == "1" and may_install
         try:
             offset = int(req.query.get("offset", "0"))
         except ValueError:
@@ -234,10 +240,13 @@ def register(app) -> None:
         for item in result["items"]:
             lay = installed.get(item["layoutId"])
             item["uninstallable"] = bool(lay and can_uninstall(req, lay))
+        result["canInstall"] = may_install
         return json_response(result)
 
     async def catalog_install(req: Request) -> Response:
         """Download and install a latextemplates.com template as a layout."""
+        if not can_install(app, req):
+            raise HTTPError(403, "forbidden", "Only admins can install templates on this server.")
         body = await req.json_object()
         slug = str(body.get("slug") or "").strip()
         try:

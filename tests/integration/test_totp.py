@@ -52,6 +52,9 @@ async def test_enable_login_with_code_and_recovery(app, client):
     row = await app.db.fetchone("SELECT totp_secret_enc FROM users WHERE username = 'jane'")
     assert secret not in row["totp_secret_enc"]
     assert "Two-step login is on" in (await client.get("/settings")).text
+    for action in ("begin", "enable"):  # a second setup would replace the first
+        r = await client.post("/settings/totp", form={"_csrf": await csrf_of(client), "action": action})
+        assert r.status == 400 and "is on already" in r.text
 
     fresh = Client(app)
     r = await fresh.post("/login", form={"username": "jane", "password": "correct horse battery", "next": "/p/x"})
