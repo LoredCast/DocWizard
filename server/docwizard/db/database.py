@@ -27,6 +27,16 @@ T = TypeVar("T")
 GROUP_COMMIT_WINDOW = 0.020  # seconds
 _STOP = object()
 
+# Changes that can end someone's access: open editors are checked again after each (§8.2). As triggers
+# on the writer's connection they cover every code path, and rows deleted by a foreign key.
+_ACCESS_CHANGES = {
+    "sessions": ("DELETE",),
+    "users": ("DELETE", "UPDATE OF active"),
+    "project_members": ("DELETE", "UPDATE OF role"),
+    "projects": ("DELETE", "UPDATE OF deleted_at"),
+    "share_links": ("DELETE", "UPDATE OF role, expires_at, revoked_at"),
+}
+
 
 def connect(path: Path | str, durability: str = "full") -> sqlite3.Connection:
     conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False, timeout=10)
@@ -48,12 +58,16 @@ class Database:
         self._thread: threading.Thread | None = None
         # Fault injection for tests: called with the batch size before COMMIT.
         self.before_commit: Callable[[int], None] | None = None
+        # Called on the writer thread after a commit that may have ended someone's access.
+        self.on_access_change: Callable[[], None] | None = None
+        self._access_changed = False
 
     # -- lifecycle ------------------------------------------------------
     def open(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._writer_conn = connect(self.path, self.durability)
         _migrate.migrate(self._writer_conn)
+        self._watch_access(self._writer_conn)
         self._thread = threading.Thread(target=self._writer_loop, name="db-writer", daemon=True)
         self._thread.start()
 
@@ -65,6 +79,16 @@ class Database:
         if self._writer_conn is not None:
             self._writer_conn.close()
             self._writer_conn = None
+
+    def _watch_access(self, conn: sqlite3.Connection) -> None:
+        def changed() -> None:
+            self._access_changed = True
+
+        conn.create_function("access_changed", 0, changed)
+        for table, events in _ACCESS_CHANGES.items():
+            for i, event in enumerate(events):
+                conn.execute(f"CREATE TEMP TRIGGER access_{table}_{i} AFTER {event} ON main.{table}"
+                             " BEGIN SELECT access_changed(); END")
 
     # -- reads ----------------------------------------------------------
     def _reader(self) -> sqlite3.Connection:
@@ -135,6 +159,7 @@ class Database:
                 return
 
     def _run_batch(self, conn: sqlite3.Connection, batch: list) -> None:
+        self._access_changed = False
         results: list[tuple[Future, bool, Any]] = []
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -163,6 +188,8 @@ class Database:
                         fut.set_running_or_notify_cancel()
                     fut.set_exception(exc)
             return
+        if self._access_changed and self.on_access_change is not None:
+            self.on_access_change()
         for fut, ok, value in results:
             if ok:
                 fut.set_result(value)
