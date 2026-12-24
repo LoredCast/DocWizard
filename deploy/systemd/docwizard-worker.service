@@ -29,6 +29,8 @@ ProtectControlGroups=true
 LockPersonality=true
 ReadWritePaths=/var/lib/docwizard-jobs
 ReadOnlyPaths=/var/lib/docwizard-cache
+# LaTeX documents run Lua, which opens any file the job's user can read: hide the app's data and config.
+InaccessiblePaths=-/var/lib/docwizard -/var/lib/docwizard-publish -/etc/docwizard
 LimitNPROC=512
 MemoryMax=4G
 

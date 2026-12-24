@@ -832,7 +832,7 @@ flowchart LR
 
   Concurrent jobs therefore can't read, write, signal or trace each other: different users, `0700` directories. Process limits count per job. The worker's own socket (mode `0600`) is closed to jobs. As defence in depth, job ids are random 128-bit values and `jobs/run/` is mode `0711`, so its entries can't be listed.
 - **Namespaces (extra layer):** where bubblewrap can run (bare metal, or Docker with a seccomp profile that allows user namespaces), each job also gets its own mount and PID namespace and sees only its directory and a read-only toolchain.
-- **Shared caches**: layouts (copied once per content hash) and the Typst package cache live in a separate cache volume. The app writes it and the worker mounts it **read-only**, so a compromised job can't tamper with files other projects use ([§18.1](#181-containers)).
+- **Shared caches**: layouts (copied once per content hash) and the Typst package cache live in a separate cache volume. The app writes it and the worker mounts it **read-only**, so a compromised job can't tamper with files other projects use ([§18.1](#181-containers)). Every job can read this volume (LaTeX documents run Lua, which opens any readable file), so nothing personal goes there: account exports and Zotero files are in the data directory's `private-cache/`, which the worker container doesn't have. The folders of layouts and layout drafts have mode `0711`: a job opens its own layout by path but can't list the others.
 - **Several workers.** `render.extra_workers` lists more worker folders, each with its socket (`worker.sock`) and its `run/` folder, on this machine or on another one sharing the folder. The app counts `concurrency` slots per worker and sends each job to the least busy reachable one; a worker that can't be reached is skipped for 15 s. Preview tokens ([§6.4](#64-preview)) are kept in the database (`preview_tokens`, hashed), so several app processes behind one proxy can serve the same preview URLs. The admin health page lists each worker.
 - **Worker protocol**: newline-delimited JSON over a Unix socket in the shared jobs volume. Requests are `{"run": "<id>"}` and `{"cancel": "<id>"}`; the response is `{"done": "<id>", "status": "ok|error|timeout", "diagnostics": […]}`.
 - **Diagnostics**: Typst errors (file, line, column, message) and errors from the LaTeX log are parsed and shown in the editor gutter.
@@ -1090,6 +1090,7 @@ The References panel takes a DOI, an ISBN or an arXiv ID (also as a doi.org or a
 ├── blobs/<sha256>               immutable, content-addressed: assets, merge and sync bases
 ├── layouts/<id>/                instance and user layouts
 ├── citations/<source-id>.json   citation cache, rebuilt from sources
+├── private-cache/               account exports and Zotero files, mode 0700, safe to delete
 └── renders/                     render cache, safe to delete
 
 /var/lib/docwizard-publish/      published sites; app writes, proxy reads
@@ -1332,7 +1333,7 @@ What an account can do for itself, so a public server doesn't route every reques
 
 - **Sessions**: Settings lists where the account is logged in (browser and system read from the user agent, last activity, this device marked). Each one can be revoked, which ends it at its next request; "Log out other devices" keeps only the current one. Revoking the current session logs out.
 - **Files and trash**: the project page renames and deletes documents and files, restores them from the project's trash, and sets the build inputs (§9.2). The editor renames and deletes the open document. Owners can empty a project's trash for good, and Settings lists deleted projects to restore or delete for good, with one action that empties all of an account's trash. Space is free right away, not after the 30-day purge (§7.6, §7.7).
-- **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `<cache_dir>/exports` and removed after an hour; one export per account runs at a time.
+- **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `private-cache/exports` in the data directory, which render jobs can't read, and removed after an hour (on the next export or the daily housekeeping); one export per account runs at a time.
 - **Deleting the account** needs the username typed, the password (or, without one, a login in the last 15 minutes) and the two-step code when it is on. Owned projects are deleted with their published sites and folders, or, when asked, handed to one of their editors. Sessions, logins, tokens, recovery codes, notifications and Zotero libraries go with the account; audit entries about it keep only that something happened. Comments in others' projects stay under the name they were written with. The last admin can't delete themselves.
 
 ## 14. Sharing, guests and publishing
@@ -1635,7 +1636,7 @@ pub.example.org {
 ### 18.2 Bare metal
 
 - systemd units for the app and the worker (`deploy/systemd/`).
-- The worker runs as `docwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available.
+- The worker runs as `docwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available. Its unit hides the app's data, published sites and config (`InaccessiblePaths=`); adjust the paths if yours differ.
 - Any reverse proxy.
 
 ### 18.3 Upgrades

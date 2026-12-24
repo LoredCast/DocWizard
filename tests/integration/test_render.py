@@ -355,3 +355,38 @@ async def test_epub_export(rapp, rclient):
     r = await rclient.post(f"/api/projects/{pid}/export", json={"doc": snap["doc"]["id"], "target": "epub"})
     data = await wait_job(rclient, r.json()["job"])
     assert data["status"] == "ok" and data["url"].endswith(".epub"), data
+
+
+@pytest.mark.skipif(not HAS_LATEX or os.geteuid() != 0, reason="needs latexmk, lualatex and per-job users")
+async def test_latex_lua_finds_nothing_in_the_shared_cache(rapp, rclient):
+    """LuaLaTeX opens any file the job's user can read, whatever openin_any says, so the cache the
+    worker mounts holds nothing personal, and a job can't list the layouts in it (§9.2). The
+    document fails to build only if it finds a file."""
+    assert (await rclient.get("/settings/export")).status == 200
+    pid = await new_project(rclient)
+    main = r"""\documentclass{article}
+\begin{document}
+\directlua{
+  local function walk(dir)
+    local ok, iter, state = pcall(lfs.dir, dir)
+    if not ok then return end
+    for name in iter, state do
+      if name ~= "." and name ~= ".." then
+        local path = dir .. "/" .. name
+        if lfs.attributes(path, "mode") == "directory" then walk(path)
+        else tex.print("\\foundAFile") end
+      end
+    end
+  end
+  walk("CACHE")
+}
+Done.
+\end{document}
+""".replace("CACHE", str(rapp.cfg.cache_dir))
+    r = await rclient.post(f"/api/projects/{pid}/documents", json={"path": "walk.tex", "text": main})
+    assert r.status == 201, r.text
+    await rapp.db.execute("UPDATE projects SET build_inputs = ? WHERE id = ?", ('["walk.tex"]', pid))
+    project = dict(await rapp.db.fetchone("SELECT * FROM projects WHERE id = ?", (pid,)))
+    res = await rapp.renderer.render(project, "pdf-latex", doc_path="walk.tex")
+    assert res.status == "ok", res.diagnostics
+    assert any((rapp.cfg.cache_dir / "layouts").iterdir())  # there was something to find

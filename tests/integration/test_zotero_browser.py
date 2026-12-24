@@ -94,6 +94,9 @@ async def test_pdf_from_zotero_storage_keeps_the_key_at_home(client, app, zot):
     r = await client.get(f"/api/citations/sources/{sid}/attachments/PDF00001/file")
     assert r.status == 200 and r.body == PDF
     assert dict(r.headers)["content-type"] == "application/pdf"
+    # Kept with the app's data, not in the cache render jobs can read (§9.2).
+    assert list((app.cfg.private_cache_dir / "zotero-files").glob("*/PDF00001-*"))
+    assert not (app.cfg.cache_dir / "zotero-files").exists()
     # The signed storage URL gets no API key.
     assert zot.storage_headers and all("Zotero-API-Key" not in h for h in zot.storage_headers)
     # A second open comes from the cache.

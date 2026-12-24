@@ -6,7 +6,9 @@ import asyncio
 import collections
 import json
 import logging
+import os
 import secrets
+import shutil
 import time
 from pathlib import Path
 
@@ -224,10 +226,25 @@ class App:
         self._tasks.append(task)
         return task
 
+    def _prepare_caches(self) -> None:
+        """Keep personal files out of the cache render jobs can read (§9.2)."""
+        private = self.cfg.private_cache_dir
+        private.mkdir(exist_ok=True)
+        os.chmod(private, 0o700)
+        # Earlier releases kept these in the shared cache. Both can be made again.
+        for name in ("exports", "zotero-files"):
+            shutil.rmtree(self.cfg.cache_dir / name, ignore_errors=True)
+        # Jobs open the layout they were given by its path, but can't list everyone's.
+        for name in ("layouts", "layout-drafts"):
+            folder = self.cfg.cache_dir / name
+            folder.mkdir(parents=True, exist_ok=True)
+            os.chmod(folder, 0o711)
+
     async def startup(self) -> None:
         if self.started:
             return
         self.cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self._prepare_caches)
         await asyncio.to_thread(self.db.open)
         await self.load_settings()
         await self.search.startup()

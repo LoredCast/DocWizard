@@ -67,7 +67,7 @@ def check_storage(policy, url: str, username: str, password: str) -> None:
 class AttachmentFiles:
     def __init__(self, app):
         self.app = app
-        self.root = app.cfg.cache_dir / "zotero-files"
+        self.root = app.cfg.private_cache_dir / "zotero-files"
 
     def _path(self, src, att) -> Path:
         tag = att["md5"] or "latest"
