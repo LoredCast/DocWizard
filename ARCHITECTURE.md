@@ -484,7 +484,8 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
   - uploads are raw `PUT` bodies with the file name in the path. There is no multipart parsing (Python's `cgi` module was removed in 3.13, and the frontend can send files with `fetch`).
 - Limits on body size per route, JSON nesting depth and request time.
 - Security headers on every response ([§15](#15-security-model)).
-- `X-Forwarded-For` and `X-Forwarded-Proto` are trusted only because the socket is reachable only by the proxy.
+- `X-Forwarded-Proto` is trusted only because the socket is reachable only by the proxy.
+- The client's address (`http/clientip.py`) comes from `X-Forwarded-For`, read from the right: the first address that isn't in `server.trusted_proxies` (by default the private ranges). What the client put into the header itself is further left and never counts, whether the outer proxy appends to the header or replaces it. Compose sets the list from `DOCWIZARD_TRUSTED_PROXIES`, which Caddy uses too.
 
 ### 7.3 Database
 
@@ -1259,7 +1260,7 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
   - stored as `scrypt$17$8$1$<salt>$<hash>`, so parameters can be raised later and old hashes upgraded at login;
   - each hash uses about 128 MiB, so a semaphore limits concurrent hashing (default 2) to prevent memory exhaustion.
 - **Password policy**: minimum length (default 12), checked against a bundled list of common passwords; no composition rules.
-- **Login throttling**: token buckets per account and per IP, kept in memory, with generic error messages. Registrations and reset requests have buckets of their own, per IP and per email address or name, so people signing up at the same time never share one.
+- **Login throttling**: token buckets per account and per IP, kept in memory, with generic error messages. Registrations and reset requests have buckets of their own, per IP and per email address or name, so people signing up at the same time never share one. An IPv6 client counts by its /64 network. An address that is out of tries doesn't use up account buckets, and at 100,000 buckets the ones closest to full go first, so a flood doesn't reset the limits of those under attack.
 - **Password reset and invitations**: sent by email via `smtplib`, using single-use tokens stored hashed and valid for 1 hour. Without SMTP, admins reset passwords.
 - **Email addresses**: optional at registration, required with `accounts.require_email_verification` (which needs `[smtp]`). An address is confirmed through a single-use link (`/verify/<token>`, valid 2 days; opening it shows a button, so mail scanners confirm nothing), by a login provider that sends it without `email_verified: false`, by using a reset or invitation link mailed to it, or by an admin entering it. A changed address replaces the old one only once its link is used. No two accounts share an address (compared without case). While the setting is on, publishing, sync with outside servers and Zotero libraries wait until the address is confirmed and answer with `403 email_unverified` and a pointer to Settings; admins are exempt.
 - **Legal links**: `[legal]` `terms_url`, `privacy_url`, `imprint_url` (http or https) and `abuse_email` appear in the footer of every page, the login, registration, share and error pages included. With terms or a privacy policy set, registration says that creating an account accepts them.
@@ -1551,6 +1552,8 @@ services:
       - run:/run/docwizard
       - ./docwizard.toml:/etc/docwizard/docwizard.toml:ro
     secrets: [docwizard_key]
+    environment:
+      DOCWIZARD_SERVER_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
     depends_on: [worker]
 
   worker:
@@ -1671,6 +1674,7 @@ jobs_dir     = "/var/lib/docwizard-jobs"
 cache_dir    = "/var/lib/docwizard-cache"
 durability   = "full"                       # or "normal", see §7.3
 serve_static = false
+trusted_proxies = "private_ranges"          # proxies whose X-Forwarded-For counts, see §7.2
 source_url   = "https://git.example.org/docwizard"     # AGPL source offer
 index_public_sites = true                   # search engines may index public publications (§14.4)
 

@@ -114,3 +114,50 @@ def test_request_handles_comma_separated_forwarded_headers():
     }, None)
     assert req.scheme == "https"
     assert req.origin == "https://write.example.org"
+
+
+def test_client_ip_ignores_what_the_client_sent():
+    from docwizard.http.clientip import client_ip, parse_networks, throttle_key
+
+    trusted = parse_networks("private_ranges")
+    # The outer proxy appends the real address after the client's invention; Caddy appends the outer proxy.
+    assert client_ip("6.6.6.6, 203.0.113.9, 172.18.0.1", "", trusted) == "203.0.113.9"
+    # A proxy that replaces the header, and proxies that write ports.
+    assert client_ip("203.0.113.9", "", trusted) == "203.0.113.9"
+    assert client_ip("6.6.6.6, 203.0.113.9:4711, [::1]:80", "", trusted) == "203.0.113.9"
+    # Nothing in between is ours: the peer itself is the client, whatever it says.
+    assert client_ip("6.6.6.6", "203.0.113.9", trusted) == "203.0.113.9"
+    # Everyone on the local network: the furthest address.
+    assert client_ip("192.168.1.20", "172.18.0.1", trusted) == "192.168.1.20"
+    assert client_ip("", "", trusted) == "" and client_ip("nonsense, 10.0.0.1", "", trusted) == "10.0.0.1"
+    # A public proxy counts once it is listed.
+    chain = "6.6.6.6, 203.0.113.9, 198.51.100.7"
+    assert client_ip(chain, "172.18.0.1", trusted) == "198.51.100.7"
+    assert client_ip(chain, "172.18.0.1", parse_networks("private_ranges 198.51.100.0/24")) == "203.0.113.9"
+    with pytest.raises(ValueError):
+        parse_networks("nginx")
+    # An IPv6 client has a whole /64 to pick addresses from.
+    assert throttle_key("2001:db8:1:2::5") == throttle_key("2001:db8:1:2:ffff::1") != throttle_key("2001:db8:1:3::5")
+    assert throttle_key("::ffff:203.0.113.9") == "::ffff:203.0.113.9" and throttle_key("") == ""
+
+
+def test_flooding_does_not_reset_the_throttle(monkeypatch):
+    from docwizard.auth import throttle
+
+    monkeypatch.setattr(throttle, "MAX_KEYS", 1000)
+    t = throttle.LoginThrottle()
+    while t.allow("victim", "192.0.2.1"):
+        pass
+    assert not t.allow("victim", "192.0.2.2")
+    # One address with ever new names: refused before they are remembered.
+    for i in range(3000):
+        t.allow(f"junk{i}", "198.51.100.1")
+    assert len(t.per_account._buckets) < 100
+    # Many addresses.
+    for i in range(3000):
+        t.allow(f"more{i}", f"10.0.{i // 250}.{i % 250}")
+    assert len(t.per_account._buckets) <= 1000 and len(t.per_ip._buckets) <= 1000
+    assert not t.allow("victim", "192.0.2.3")
+    # Names as long as a form allows aren't kept.
+    t.allow("x" * 60_000, "192.0.2.4")
+    assert max(map(len, t.per_account._buckets)) <= throttle.MAX_KEY_LENGTH

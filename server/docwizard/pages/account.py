@@ -56,7 +56,7 @@ def register(app) -> None:
         nxt = safe_next(form.get("next"))
         ctx = {"next": nxt, "username": username, "registration_open": app.policy("registration") == "open",
                "providers": app.oidc.list()}
-        if not app.throttle.allow(username, req.client_ip):
+        if not app.throttle.allow(username, req.throttle_ip):
             return app.page(req, "login.html", 429, error="Too many attempts. Wait a few minutes and try again.", **ctx)
         row = await app.db.read(lambda c: users.get_by_username(c, username))
         ok = await asyncio.to_thread(users.authenticate, row, password)
@@ -101,7 +101,7 @@ def register(app) -> None:
         password = form.get("password", "")
         raw_email = form.get("email", "").strip()[:200]
         ctx = {"username": username, "display_name": display_name, "email": raw_email}
-        if not app.throttle.allow_register(req.client_ip, raw_email):
+        if not app.throttle.allow_register(req.throttle_ip, raw_email):
             return register_form(req, 429, error="Too many attempts. Try again later.", **ctx)
         if not await captcha.verify(app, form, req.client_ip):
             return register_form(req, 400, error="Please confirm that you're not a robot.", **ctx)
@@ -276,7 +276,7 @@ def register(app) -> None:
         if action == "resend":
             if not user.email or user.email_verified:
                 return redirect("/settings#email")
-            if not app.throttle.allow_register(req.client_ip, user.email):
+            if not app.throttle.allow_register(req.throttle_ip, user.email):
                 return await render_settings(req, 429, email_error="Too many attempts. Try again later.")
             try:
                 await app.mail_verify_link(user.id, user.email)
@@ -307,7 +307,7 @@ def register(app) -> None:
             # Nothing can confirm it; it is used for display only.
             await app.db.write(lambda c: users.set_email(c, user.id, email, verified=False))
             return redirect("/settings?saved=email#email")
-        if not app.throttle.allow_register(req.client_ip, email):
+        if not app.throttle.allow_register(req.throttle_ip, email):
             return await render_settings(req, 429, email_error="Too many attempts. Try again later.")
         if not user.email:
             # A first address is kept right away, unconfirmed, so the reminder can resend the link.

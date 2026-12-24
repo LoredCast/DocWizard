@@ -16,7 +16,7 @@ from . import config as config_mod
 from .auth import sessions, users
 from .auth.throttle import LoginThrottle
 from .db.database import Database
-from .http import csrf
+from .http import clientip, csrf
 from .http.request import HTTPError, Request
 from .http.response import Response, apply_security_headers, error_json, guess_type, html
 from .http.router import Router
@@ -74,6 +74,7 @@ class App:
         self.router = Router()
         self.templates = make_env()
         self.throttle = LoginThrottle()
+        self.trusted_proxies = clientip.parse_networks(self.cfg.server.trusted_proxies)
         self.static_prefix = f"/static/{static_version(self.cfg)}"
         self.started = False
         self.settings: dict = {}
@@ -360,7 +361,7 @@ class App:
 
     async def handle_http(self, scope, receive, send) -> None:
         start = time.monotonic()
-        req = Request(scope, receive)
+        req = Request(scope, receive, self.trusted_proxies)
         req.nonce = secrets.token_urlsafe(16)
         req.request_id = secrets.token_hex(8)
         try:

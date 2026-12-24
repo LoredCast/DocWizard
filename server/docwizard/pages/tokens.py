@@ -104,7 +104,7 @@ def register(app) -> None:
         ident = form.get("identifier", "").strip()
         if not app.mail.enabled:
             return forgot(req, sent=False, mail=False, error=None)
-        if not app.throttle.allow_forgot(req.client_ip, ident):
+        if not app.throttle.allow_forgot(req.throttle_ip, ident):
             return forgot(req, 429, sent=False, mail=True, error="Too many attempts. Wait a few minutes and try again.")
         if not await captcha.verify(app, form, req.client_ip):
             return forgot(req, 400, sent=False, mail=True, error="Please confirm that you're not a robot.")
