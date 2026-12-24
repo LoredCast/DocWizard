@@ -14,14 +14,21 @@ path (server/docwizard/render/design.py), so every layout can use these fonts.
 """
 
 import hashlib
+import http.client
 import platform
 import shutil
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+
+# Waits between tries: GitHub answers 429 for a while when several builds download at once.
+RETRY_SECONDS = (5, 15, 45, 90)
+MAX_WAIT = 120
 
 PANDOC = "3.9"
 TYPST = "0.14.2"
@@ -105,14 +112,23 @@ FONT_ZIPS = [
 
 
 def _download(url: str, dest: Path, digest: str) -> None:
-    with urllib.request.urlopen(url, timeout=300) as resp, dest.open("wb") as out:
-        shutil.copyfileobj(resp, out)
-    h = hashlib.sha256()
-    with dest.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    if h.hexdigest() != digest:
-        sys.exit(f"{url}: checksum mismatch ({h.hexdigest()})")
+    for wait in (*RETRY_SECONDS, None):
+        try:
+            with urllib.request.urlopen(url, timeout=300) as resp, dest.open("wb") as out:
+                shutil.copyfileobj(resp, out)
+            break
+        except (OSError, http.client.HTTPException) as exc:
+            # Busy servers and broken connections pass; a wrong address (404) doesn't.
+            code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+            if wait is None or (code is not None and code not in (408, 429) and code < 500):
+                raise
+            asked = exc.headers.get("Retry-After", "") if code else ""
+            wait = min(max(wait, int(asked) if asked.isdecimal() else 0), MAX_WAIT)
+            print(f"{url}: {exc}; trying again in {wait} s", file=sys.stderr, flush=True)
+            time.sleep(wait)
+    actual = hashlib.sha256(dest.read_bytes()).hexdigest()
+    if actual != digest:
+        sys.exit(f"{url}: checksum mismatch ({actual})")
 
 
 def install_fonts(dest: Path) -> None:
@@ -141,11 +157,7 @@ def install_fonts(dest: Path) -> None:
 def install(name: str, url: str, digest: str, dest: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "archive"
-        with urllib.request.urlopen(url, timeout=120) as resp, archive.open("wb") as out:
-            shutil.copyfileobj(resp, out)
-        actual = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if actual != digest:
-            sys.exit(f"{name}: checksum mismatch ({actual})")
+        _download(url, archive, digest)
         with tarfile.open(archive) as tar:
             member = next(m for m in tar.getmembers() if m.isfile() and Path(m.name).name == name)
             src = tar.extractfile(member)
