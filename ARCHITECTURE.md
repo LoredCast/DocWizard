@@ -178,6 +178,7 @@ docwizard/
 ├── LICENSE                          AGPL-3.0-or-later
 ├── pyproject.toml
 ├── requirements.lock                pinned with hashes
+├── requirements-dev.lock            the same plus test tools, for CI
 ├── server/docwizard/
 │   ├── __main__.py                  CLI: serve, migrate, create-admin, backup, check, rotate-key
 │   ├── config.py                    docwizard.toml (tomllib) + environment overrides
@@ -285,7 +286,7 @@ docwizard/
 │   └── systemd/
 ├── scripts/
 │   ├── vendor.sh                    dev-only: fetch and bundle frontend dependencies
-│   ├── check_deps.py                fails CI on unlisted dependencies
+│   ├── check_deps.py                fails CI on unlisted or unpinned dependencies
 │   └── bench_render.py
 └── tests/
     ├── unit/
@@ -1523,10 +1524,12 @@ AGPL section 13 requires offering the source to network users. Every page footer
 
 ### 17.5 Updating
 
-- **Python**: `requirements.lock` with hashes, installed with `pip install --require-hashes --no-deps`.
-- **Frontend**: `scripts/vendor.sh` fetches exact versions, bundles CodeMirror and Lezer, and writes `web/vendor/MANIFEST` (versions, licenses, SHA-256). CI verifies the checksums.
-- **Binaries**: versions and SHA-256 are pinned in the Dockerfiles.
-- **Guard**: `scripts/check_deps.py` fails CI if `pip freeze` lists anything not in [§17.2](#172-runtime-inventory).
+- **Python**: `requirements.lock` with hashes, installed with `pip install --require-hashes`. `requirements-dev.lock` adds the test tools and the linter for CI. The first line of each file is the command that makes it.
+- **Frontend**: `scripts/vendor.sh` fetches exact versions, bundles CodeMirror and Lezer, and writes `web/vendor/MANIFEST` (versions, licenses, SHA-256).
+- **Binaries**: versions and SHA-256 are pinned in `deploy/fetch_tools.py`, base images by digest in the Dockerfiles.
+- **GitHub Actions**: pinned to commits, because tags can be moved. The workflows may only read the repository; the jobs that push images ask for more.
+- **Guard**: `scripts/check_deps.py` fails CI if the Python lock and the inventory in [§17.2](#172-runtime-inventory) differ, a vendored file doesn't have its checksum or isn't in the manifest, or an action or base image isn't pinned.
+- **Known vulnerabilities**: the *Audit* workflow checks both Python locks (`pip-audit`) and every npm package used (`npm audit`) on pull requests that change them and every Monday. Dependabot proposes new actions and base images for `nightly` every week, once they are a week old.
 
 ## 18. Deployment and operations
 
