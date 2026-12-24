@@ -663,7 +663,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--concurrency", type=int, default=int(os.environ.get("DOCWIZARD_WORKER_CONCURRENCY", "2")))
     parser.add_argument("--uid-base", type=int, default=20000)
     args = parser.parse_args(argv)
-    worker = Worker(Path(args.socket), Path(args.jobs), Path(args.cache), args.concurrency, args.uid_base)
+    worker = Worker(Path(args.socket), Path(args.jobs).absolute(), Path(args.cache).absolute(), args.concurrency,
+                    args.uid_base)
     try:
         asyncio.run(worker.serve())
     except KeyboardInterrupt:

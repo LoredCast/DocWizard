@@ -363,4 +363,7 @@ def load(path: str | os.PathLike | None = None, env: dict[str, str] | None = Non
         raise ValueError("server.durability must be 'full' or 'normal'")
     if not _is_loopback_url(cfg.server.public_url) and _is_loopback_url(cfg.server.preview_url):
         cfg.server.preview_url = f"{cfg.app_origin}/_preview"
+    # Render jobs run in folders of their own, where a relative path leads nowhere.
+    for key in ("data_dir", "publish_dir", "jobs_dir", "cache_dir"):
+        setattr(cfg.server, key, os.path.abspath(getattr(cfg.server, key)))
     return cfg
