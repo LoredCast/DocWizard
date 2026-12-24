@@ -93,11 +93,15 @@ async def test_html_preview_on_preview_origin(rapp, rclient):
     assert "An Example Book" in r.text and "@doe2020" not in r.text  # citeproc resolved the citation
     csp = r.header("content-security-policy")
     assert "default-src 'none'" in csp and "script" not in csp
+    assert rapp.cfg.preview_origin in csp
     assert r.header("referrer-policy") == "no-referrer"
+    # Layout stylesheets are inlined into the preview HTML so first render always has its CSS.
+    assert '<link rel="stylesheet" href="_layout/' not in r.text
+    assert '<style data-href="_layout/' in r.text and "font-family:" in r.text
     css = re.search(r'href="(_layout/[^"]+)"', r.text).group(1)
     assert (await preview.get(path.rsplit("/", 1)[0] + "/" + css)).status == 200
     dark = await preview.get(path + "?paper=dark")
-    assert "_dark.css" in dark.text
+    assert '<style data-href="_dark.css">' in dark.text and "filter:invert(1)" in dark.text
     # A forged token gets nothing.
     forged = re.sub(r"/_preview/[0-9a-f]{32}/", "/_preview/" + "0" * 32 + "/", path)
     assert (await preview.get(forged)).status == 404
@@ -351,3 +355,38 @@ async def test_epub_export(rapp, rclient):
     r = await rclient.post(f"/api/projects/{pid}/export", json={"doc": snap["doc"]["id"], "target": "epub"})
     data = await wait_job(rclient, r.json()["job"])
     assert data["status"] == "ok" and data["url"].endswith(".epub"), data
+
+
+@pytest.mark.skipif(not HAS_LATEX or os.geteuid() != 0, reason="needs latexmk, lualatex and per-job users")
+async def test_latex_lua_finds_nothing_in_the_shared_cache(rapp, rclient):
+    """LuaLaTeX opens any file the job's user can read, whatever openin_any says, so the cache the
+    worker mounts holds nothing personal, and a job can't list the layouts in it (§9.2). The
+    document fails to build only if it finds a file."""
+    assert (await rclient.get("/settings/export")).status == 200
+    pid = await new_project(rclient)
+    main = r"""\documentclass{article}
+\begin{document}
+\directlua{
+  local function walk(dir)
+    local ok, iter, state = pcall(lfs.dir, dir)
+    if not ok then return end
+    for name in iter, state do
+      if name ~= "." and name ~= ".." then
+        local path = dir .. "/" .. name
+        if lfs.attributes(path, "mode") == "directory" then walk(path)
+        else tex.print("\\foundAFile") end
+      end
+    end
+  end
+  walk("CACHE")
+}
+Done.
+\end{document}
+""".replace("CACHE", str(rapp.cfg.cache_dir))
+    r = await rclient.post(f"/api/projects/{pid}/documents", json={"path": "walk.tex", "text": main})
+    assert r.status == 201, r.text
+    await rapp.db.execute("UPDATE projects SET build_inputs = ? WHERE id = ?", ('["walk.tex"]', pid))
+    project = dict(await rapp.db.fetchone("SELECT * FROM projects WHERE id = ?", (pid,)))
+    res = await rapp.renderer.render(project, "pdf-latex", doc_path="walk.tex")
+    assert res.status == "ok", res.diagnostics
+    assert any((rapp.cfg.cache_dir / "layouts").iterdir())  # there was something to find

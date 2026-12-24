@@ -8,6 +8,10 @@ on:
     branches: [main, nightly]
   workflow_dispatch: {}
 
+# Jobs that push images ask for more themselves.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -16,19 +20,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.lock
+          cache-dependency-path: requirements-dev.lock
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install --require-hashes -r requirements.lock
-          pip install pytest pytest-asyncio hypothesis
+          pip install --require-hashes -r requirements-dev.lock
 
       - name: Install pinned pandoc and Typst, and Graphviz
         run: |
@@ -41,20 +45,25 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
       - name: Python (ruff, settings in pyproject.toml)
         run: |
-          pip install ruff==0.16.9
+          pip install --require-hashes -r requirements-dev.lock
           ruff check server worker tests scripts deploy
+
+      - name: Dependencies, checksums and pins match the repository (ARCHITECTURE.md §17.5)
+        run: python scripts/check_deps.py
 
       - name: JavaScript syntax
         run: |
@@ -64,7 +73,6 @@ jobs:
       - name: Translations parse and templates compile
         run: |
           python -m json.tool server/docwizard/locale/de.json > /dev/null
-          pip install --require-hashes -r requirements.lock
           PYTHONPATH=server python -c "
           from docwizard.http.templates import make_env
           from pathlib import Path
@@ -74,23 +82,24 @@ jobs:
           print('templates ok')"
 
   e2e:
-    runs-on: ubuntu-24.04  # Playwright 1.55 has no Chromium build for 26.04 yet
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.lock
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.lock
 
       - name: Install pinned pandoc and Typst
@@ -101,7 +110,7 @@ jobs:
 
       - name: Install Playwright and Chromium
         run: |
-          npm install --no-save --no-package-lock playwright@1.55.0 axe-core@4.10.3
+          npm install --no-save --no-package-lock playwright@1.66.1 axe-core@4.10.3
           npx playwright install --with-deps chromium
 
       - name: Browser smoke tests (phone 390×844, desktop 1280×800)
@@ -112,7 +121,7 @@ jobs:
 
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screenshots
           path: ${{ runner.temp }}/e2e-screenshots
@@ -136,7 +145,9 @@ jobs:
           - service: proxy
             dockerfile: deploy/Dockerfile.proxy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Compute release identifier
         id: release
@@ -156,14 +167,14 @@ jobs:
 
       - name: Set up QEMU
         if: github.event_name != 'pull_request'
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -171,7 +182,7 @@ jobs:
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository_owner }}/docwizard-${{ matrix.service }}
           flavor: |
@@ -186,7 +197,7 @@ jobs:
             type=semver,pattern={{major}}
 
       - name: Build and push image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -211,9 +222,9 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -221,7 +232,7 @@ jobs:
 
       - name: Shared tags for each image
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
             ghcr.io/${{ github.repository_owner }}/docwizard-app

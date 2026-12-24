@@ -178,6 +178,7 @@ docwizard/
 ├── LICENSE                          AGPL-3.0-or-later
 ├── pyproject.toml
 ├── requirements.lock                pinned with hashes
+├── requirements-dev.lock            the same plus test tools, for CI
 ├── server/docwizard/
 │   ├── __main__.py                  CLI: serve, migrate, create-admin, backup, check, rotate-key
 │   ├── config.py                    docwizard.toml (tomllib) + environment overrides
@@ -285,7 +286,7 @@ docwizard/
 │   └── systemd/
 ├── scripts/
 │   ├── vendor.sh                    dev-only: fetch and bundle frontend dependencies
-│   ├── check_deps.py                fails CI on unlisted dependencies
+│   ├── check_deps.py                fails CI on unlisted or unpinned dependencies
 │   └── bench_render.py
 └── tests/
     ├── unit/
@@ -484,7 +485,8 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
   - uploads are raw `PUT` bodies with the file name in the path. There is no multipart parsing (Python's `cgi` module was removed in 3.13, and the frontend can send files with `fetch`).
 - Limits on body size per route, JSON nesting depth and request time.
 - Security headers on every response ([§15](#15-security-model)).
-- `X-Forwarded-For` and `X-Forwarded-Proto` are trusted only because the socket is reachable only by the proxy.
+- `X-Forwarded-Proto` is trusted only because the socket is reachable only by the proxy.
+- The client's address (`http/clientip.py`) comes from `X-Forwarded-For`, read from the right: the first address that isn't in `server.trusted_proxies` (by default the private ranges). What the client put into the header itself is further left and never counts, whether the outer proxy appends to the header or replaces it. Compose sets the list from `DOCWIZARD_TRUSTED_PROXIES`, which Caddy uses too.
 
 ### 7.3 Database
 
@@ -827,12 +829,14 @@ flowchart LR
 - **Job isolation (baseline, every deployment).** The boundary is the job, not the worker container. Every job runs as its own Unix user, taken from a pool with one user id per concurrency slot (for example 20000–20003):
   1. The app writes the job directory, `jobs/run/<id>/`, with `job.json`, a snapshot of the project files at that version and the resolved bibliography.
   2. The worker gives the directory to the slot's job user, with mode `0700`, and starts the tools as that user with `no_new_privs` and the `resource` limits.
-  3. When the job ends, times out or is cancelled, the worker kills every process of that user and clears the user's files from `/tmp`, the only other writable place. It then hands `out/` back to the app user. Ownership changes use `lchown` and never follow symlinks.
+  3. When the job ends, times out or is cancelled, the worker kills every process of that user and deletes the user's files in `/tmp` and `/dev/shm`, the only other writable places. It then hands `out/` back to the app user. Ownership changes use `lchown` and never follow symlinks.
   4. The app reads the outputs (without following symlinks) and deletes the job directory.
+
+  Memory, CPU time, processes and the size of one file are `resource` limits. The kernel has none for everything a job writes, so the worker counts it every two seconds, as the job's user, and stops a job that wrote more than `render.disk_mb` (2 GB) or whose files can't be counted. Of a tool's output only the last 4 MB are kept.
 
   Concurrent jobs therefore can't read, write, signal or trace each other: different users, `0700` directories. Process limits count per job. The worker's own socket (mode `0600`) is closed to jobs. As defence in depth, job ids are random 128-bit values and `jobs/run/` is mode `0711`, so its entries can't be listed.
 - **Namespaces (extra layer):** where bubblewrap can run (bare metal, or Docker with a seccomp profile that allows user namespaces), each job also gets its own mount and PID namespace and sees only its directory and a read-only toolchain.
-- **Shared caches**: layouts (copied once per content hash) and the Typst package cache live in a separate cache volume. The app writes it and the worker mounts it **read-only**, so a compromised job can't tamper with files other projects use ([§18.1](#181-containers)).
+- **Shared caches**: layouts (copied once per content hash) and the Typst package cache live in a separate cache volume. The app writes it and the worker mounts it **read-only**, so a compromised job can't tamper with files other projects use ([§18.1](#181-containers)). Every job can read this volume (LaTeX documents run Lua, which opens any readable file), so nothing personal goes there: account exports and Zotero files are in the data directory's `private-cache/`, which the worker container doesn't have. The folders of layouts and layout drafts have mode `0711`: a job opens its own layout by path but can't list the others.
 - **Several workers.** `render.extra_workers` lists more worker folders, each with its socket (`worker.sock`) and its `run/` folder, on this machine or on another one sharing the folder. The app counts `concurrency` slots per worker and sends each job to the least busy reachable one; a worker that can't be reached is skipped for 15 s. Preview tokens ([§6.4](#64-preview)) are kept in the database (`preview_tokens`, hashed), so several app processes behind one proxy can serve the same preview URLs. The admin health page lists each worker.
 - **Worker protocol**: newline-delimited JSON over a Unix socket in the shared jobs volume. Requests are `{"run": "<id>"}` and `{"cancel": "<id>"}`; the response is `{"done": "<id>", "status": "ok|error|timeout", "diagnostics": […]}`.
 - **Diagnostics**: Typst errors (file, line, column, message) and errors from the LaTeX log are parsed and shown in the editor gutter.
@@ -851,7 +855,7 @@ Example `job.json`:
   "layout": "3f9a…",
   "bibliography": ["refs.json"],
   "options": {"fontsize": "12pt", "linestretch": 1.5},
-  "limits": {"cpu_seconds": 60, "memory_mb": 1536, "wall_seconds": 90}
+  "limits": {"cpu_seconds": 60, "memory_mb": 1536, "disk_mb": 2048, "wall_seconds": 90}
 }
 ```
 
@@ -1090,6 +1094,7 @@ The References panel takes a DOI, an ISBN or an arXiv ID (also as a doi.org or a
 ├── blobs/<sha256>               immutable, content-addressed: assets, merge and sync bases
 ├── layouts/<id>/                instance and user layouts
 ├── citations/<source-id>.json   citation cache, rebuilt from sources
+├── private-cache/               account exports and Zotero files, mode 0700, safe to delete
 └── renders/                     render cache, safe to delete
 
 /var/lib/docwizard-publish/      published sites; app writes, proxy reads
@@ -1239,6 +1244,7 @@ A target can be one branch of a git repository over HTTPS (GitHub, GitLab, Gitea
 - An empty repository or a missing branch is created by the first push. The clone is a cache: if it's missing, the next run clones again and starts without bases, so files on both sides are compared by content.
 - Files whose names start with a dot (`.github/`, `.gitignore`) stay in git and aren't imported. Files that the repository's `.gitignore` excludes stay in the clone but are never committed.
 - **Isolation:** git runs with no system or user configuration, no hooks, no credential helpers, no terminal prompts, `core.symlinks=false` and no submodules. Only `https://` remotes are accepted, plus `http://` for hosts an admin allowed. The host is checked with the outbound request policy ([§15](#15-security-model)) and git is pinned to the address that passed (`http.curloptResolve`), so a DNS change can't redirect it; redirects aren't followed. The token reaches git as an HTTP header through its environment (`GIT_CONFIG_*`), never on its command line, and is masked in errors.
+- **Size**: a repository may have at most `sync.git_max_mb` (500 MB) and 50,000 files. Each fetch arrives as one pack file, which can't grow past the limit, and the branch's files are added up before they are written out, because a small pack can hold huge ones. Packs nothing uses any more are dropped after about twenty fetches.
 - Git sync needs the `git` command on the app's path (the container image includes it). `sync.git = false` turns it off.
 
 ## 13. Accounts, authentication and authorization
@@ -1258,19 +1264,20 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
   - stored as `scrypt$17$8$1$<salt>$<hash>`, so parameters can be raised later and old hashes upgraded at login;
   - each hash uses about 128 MiB, so a semaphore limits concurrent hashing (default 2) to prevent memory exhaustion.
 - **Password policy**: minimum length (default 12), checked against a bundled list of common passwords; no composition rules.
-- **Login throttling**: token buckets per account and per IP, kept in memory, with generic error messages. Registrations and reset requests have buckets of their own, per IP and per email address or name, so people signing up at the same time never share one.
+- **Login throttling**: token buckets per account and per IP, kept in memory, with generic error messages. Registrations and reset requests have buckets of their own, per IP and per email address or name, so people signing up at the same time never share one. An IPv6 client counts by its /64 network. An address that is out of tries doesn't use up account buckets, and at 100,000 buckets the ones closest to full go first, so a flood doesn't reset the limits of those under attack.
 - **Password reset and invitations**: sent by email via `smtplib`, using single-use tokens stored hashed and valid for 1 hour. Without SMTP, admins reset passwords.
-- **Email addresses**: optional at registration, required with `accounts.require_email_verification` (which needs `[smtp]`). An address is confirmed through a single-use link (`/verify/<token>`, valid 2 days; opening it shows a button, so mail scanners confirm nothing), by a login provider that sends it without `email_verified: false`, by using a reset or invitation link mailed to it, or by an admin entering it. A changed address replaces the old one only once its link is used. No two accounts share an address (compared without case). While the setting is on, publishing, sync with outside servers and Zotero libraries wait until the address is confirmed and answer with `403 email_unverified` and a pointer to Settings; admins are exempt.
+- **Email addresses**: optional at registration, required with `accounts.require_email_verification` (which needs `[smtp]`). With mail set up, an account gets its address only once it is confirmed. Registration and settings answer the same whether the address is free or not; if another account has it, that account's owner gets a note by mail instead of a link. `/forgot` looks the account up and mails after it has answered. An address is confirmed through a single-use link (`/verify/<token>`, valid 2 days; opening it shows a button, so mail scanners confirm nothing), by a login provider that sends it without `email_verified: false`, by using a reset or invitation link mailed to it, or by an admin entering it. A changed address replaces the old one only once its link is used. No two accounts share an address (compared without case). While the setting is on, publishing, sync with outside servers and Zotero libraries wait until the address is confirmed and answer with `403 email_unverified` and a pointer to Settings; admins are exempt.
 - **Legal links**: `[legal]` `terms_url`, `privacy_url`, `imprint_url` (http or https) and `abuse_email` appear in the footer of every page, the login, registration, share and error pages included. With terms or a privacy policy set, registration says that creating an account accepts them.
 - **Anti-bot challenge** (optional): `security.captcha_provider = "turnstile"` or `"hcaptcha"` with `captcha_site_key` and `captcha_secret` shows the provider's widget on registration and password reset and checks the answer on the server through the outbound policy (§15). The widget's origin is allowed in the CSP of those pages only.
-- **TOTP** (optional): RFC 6238, implemented with `hmac`, plus one-time recovery codes. Admins can require it.
+- **TOTP**: RFC 6238, implemented with `hmac`, plus one-time recovery codes. Optional for users, though admins can require it per account. Admins need it themselves (`accounts.require_totp_for_admins`, on by default): until it is set up, they only get to their settings.
+- **Asking again**: changing the password or email address, turning off two-step login, linking an external login and deleting the account need the password again. These checks share a limit per account, so an open session can't be used to guess the password.
 
 ### 13.3 Sessions and CSRF
 
 - **Session cookie**: named `__Host-docwizard`, holding a random 256-bit token, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. The database stores only its SHA-256.
-- **Lifetime**: idle timeout of 14 days for users and 24 hours for guests (configurable). Sessions are rotated at login and when privileges change, and users can list and revoke them in settings.
+- **Lifetime**: idle timeout of 14 days for users and 24 hours for guests (configurable). However much it is used, a session ends 30 days after its login (`security.session_max_days`). Sessions are rotated at login and when privileges change, and users can list and revoke them in settings.
 - **CSRF**: unsafe requests need a matching `Origin` header and an `X-CSRF-Token` header equal to the session's CSRF token, which pages receive in a meta tag. Server-rendered forms carry it as a hidden field.
-- **WebSocket**: the upgrade checks `Origin` and the session.
+- **WebSocket**: the upgrade checks `Origin` and the session. Open sockets are checked again whenever access may have ended: a session, user, member, project or share link was removed or changed (triggers on the database writer's connection notice every path), or the guest settings changed, and every 30 seconds for expiries and changes made from the command line. A socket whose session is gone, or whose role in an open document is no longer the one it opened with, is closed. The browser reconnects and gets the access it has now.
 
 ### 13.4 OIDC
 
@@ -1282,7 +1289,7 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
   - `none` and HMAC algorithms are rejected.
 - **Account matching**:
   - users are matched by `(issuer, sub)`, never by email alone;
-  - linking an OIDC identity to an existing local account requires being logged in to that account, or an admin action;
+  - linking an OIDC identity to an existing local account requires being logged in to that account and entering its password again (without one: a login in the last 15 minutes), or an admin action;
   - automatic account creation is configurable per provider.
 - **Claim mapping** per provider covers username, display name, email and groups. `allowed_groups` restricts who can log in. `admin_groups` grants admin rights and is re-evaluated at every login.
 - **Logout** ends the local session. If the provider has an `end_session_endpoint`, the user is redirected there (RP-initiated logout). Back-channel logout comes later.
@@ -1330,9 +1337,9 @@ The CLI (`python -m docwizard …`) provides `serve`, `migrate`, `create-admin`,
 
 What an account can do for itself, so a public server doesn't route every request through an admin.
 
-- **Sessions**: Settings lists where the account is logged in (browser and system read from the user agent, last activity, this device marked). Each one can be revoked, which ends it at its next request; "Log out other devices" keeps only the current one. Revoking the current session logs out.
+- **Sessions**: Settings lists where the account is logged in (browser and system read from the user agent, last activity, this device marked). Each one can be revoked, which ends it at its next request and closes its open editors; "Log out other devices" keeps only the current one. Revoking the current session logs out.
 - **Files and trash**: the project page renames and deletes documents and files, restores them from the project's trash, and sets the build inputs (§9.2). The editor renames and deletes the open document. Owners can empty a project's trash for good, and Settings lists deleted projects to restore or delete for good, with one action that empties all of an account's trash. Space is free right away, not after the 30-day purge (§7.6, §7.7).
-- **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `<cache_dir>/exports` and removed after an hour; one export per account runs at a time.
+- **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `private-cache/exports` in the data directory, which render jobs can't read, and removed after an hour (on the next export or the daily housekeeping); one export per account runs at a time.
 - **Deleting the account** needs the username typed, the password (or, without one, a login in the last 15 minutes) and the two-step code when it is on. Owned projects are deleted with their published sites and folders, or, when asked, handed to one of their editors. Sessions, logins, tokens, recovery codes, notifications and Zotero libraries go with the account; audit entries about it keep only that something happened. Comments in others' projects stay under the name they were written with. The last admin can't delete themselves.
 
 ## 14. Sharing, guests and publishing
@@ -1387,7 +1394,7 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 | Stored XSS via uploaded assets or exported files (HTML, SVG) opened on the app origin | Only PDFs and raster images are served inline. Everything else is sent as an attachment, and every response except PDFs carries `Content-Security-Policy: sandbox`, plus `nosniff` and `Cross-Origin-Resource-Policy: same-origin` ([§7.5](#75-http-api)) |
 | XSS in the app itself | Jinja2 templates with autoescaping always on; DOM built with `textContent` and `<template>`. CSP with a fresh nonce per response: `default-src 'self'; script-src 'self' 'nonce-…' 'wasm-unsafe-eval'; style-src 'self' 'nonce-…'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' <preview origin>; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. The nonce goes on the inline import map ([§6.1](#61-constraints)), and CodeMirror's injected styles get it via `EditorView.cspNonce`. Style attributes are allowed because editor decorations and Temml's MathML may set them, and style attributes can't run script |
 | Path traversal, symlinks, zip slip | Normalized relative paths, `O_NOFOLLOW`, resolved paths must stay inside the project, zip imports checked entry by entry |
-| SSRF via user-supplied URLs (WebDAV, Zotero, OIDC discovery) | `netpolicy.py` resolves each host once and refuses private, loopback, link-local and cloud metadata addresses unless an admin allows them (common for a Nextcloud on the LAN). It then connects to the validated IP itself, through a custom `HTTPSConnection` that keeps the original hostname for SNI, certificate verification and the `Host` header. A DNS change between check and connect (DNS rebinding) therefore has no effect. Every redirect goes through the same check, and timeouts and response size limits apply |
+| SSRF via user-supplied URLs (WebDAV, Zotero, OIDC discovery) | `netpolicy.py` resolves each host once and refuses private, loopback, link-local and cloud metadata addresses unless an admin allows them (common for a Nextcloud on the LAN). It then connects to the validated IP itself, through a custom `HTTPSConnection` that keeps the original hostname for SNI, certificate verification and the `Host` header. A DNS change between check and connect (DNS rebinding) therefore has no effect. IPv6 addresses that stand for an IPv4 one (mapped, compatible, NAT64) are judged by that one. Every redirect goes through the same check, and one to another host or away from https loses every header that could hold a credential. The response size is limited, and so is the time: for each wait, for the name lookup and for the whole request |
 | Account takeover | scrypt, throttling, TOTP, session rotation, `__Host-` cookies, OIDC matched by `(iss, sub)`, no automatic linking by email |
 | CSRF and cross-site WebSocket hijacking | `SameSite=Lax`, `Origin` checks, CSRF token header |
 | Malicious collaboration updates | Role check on every push; ChangeSets validated against document length and surrogate boundaries; size and rate limits |
@@ -1520,10 +1527,12 @@ AGPL section 13 requires offering the source to network users. Every page footer
 
 ### 17.5 Updating
 
-- **Python**: `requirements.lock` with hashes, installed with `pip install --require-hashes --no-deps`.
-- **Frontend**: `scripts/vendor.sh` fetches exact versions, bundles CodeMirror and Lezer, and writes `web/vendor/MANIFEST` (versions, licenses, SHA-256). CI verifies the checksums.
-- **Binaries**: versions and SHA-256 are pinned in the Dockerfiles.
-- **Guard**: `scripts/check_deps.py` fails CI if `pip freeze` lists anything not in [§17.2](#172-runtime-inventory).
+- **Python**: `requirements.lock` with hashes, installed with `pip install --require-hashes`. `requirements-dev.lock` adds the test tools and the linter for CI. The first line of each file is the command that makes it.
+- **Frontend**: `scripts/vendor.sh` fetches exact versions, bundles CodeMirror and Lezer, and writes `web/vendor/MANIFEST` (versions, licenses, SHA-256).
+- **Binaries**: versions and SHA-256 are pinned in `deploy/fetch_tools.py`, base images by digest in the Dockerfiles.
+- **GitHub Actions**: pinned to commits, because tags can be moved. The workflows may only read the repository; the jobs that push images ask for more.
+- **Guard**: `scripts/check_deps.py` fails CI if the Python lock and the inventory in [§17.2](#172-runtime-inventory) differ, a vendored file doesn't have its checksum or isn't in the manifest, or an action or base image isn't pinned.
+- **Known vulnerabilities**: the *Audit* workflow checks both Python locks (`pip-audit`) and every npm package used (`npm audit`) on pull requests that change them and every Monday. Dependabot proposes new actions and base images for `nightly` every week, once they are a week old.
 
 ## 18. Deployment and operations
 
@@ -1542,6 +1551,12 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile.app }
     restart: unless-stopped
     user: "10001:10001"          # docwizard-app
+    read_only: true              # writes only to the volumes and /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: ${DOCWIZARD_APP_MEMORY:-2g}
+    tmpfs: ["/tmp"]
     volumes:
       - data:/var/lib/docwizard
       - publish:/var/lib/docwizard-publish
@@ -1550,6 +1565,8 @@ services:
       - run:/run/docwizard
       - ./docwizard.toml:/etc/docwizard/docwizard.toml:ro
     secrets: [docwizard_key]
+    environment:
+      DOCWIZARD_SERVER_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
     depends_on: [worker]
 
   worker:
@@ -1563,7 +1580,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
     mem_limit: 4g
-    tmpfs: ["/tmp"]
+    tmpfs: ["/tmp:size=512m"]
     volumes:
       - jobs:/var/lib/docwizard-jobs
       - render-cache:/var/lib/docwizard-cache:ro
@@ -1572,6 +1589,13 @@ services:
     image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-proxy:${DOCWIZARD_TAG:-main}
     build: { context: .., dockerfile: deploy/Dockerfile.proxy }
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 512m
+    tmpfs: ["/tmp", "/config"]
     ports:
       - "${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
       - "${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
@@ -1635,7 +1659,7 @@ pub.example.org {
 ### 18.2 Bare metal
 
 - systemd units for the app and the worker (`deploy/systemd/`).
-- The worker runs as `docwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available.
+- The worker runs as `docwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available. Its unit hides the app's data, published sites and config (`InaccessiblePaths=`); adjust the paths if yours differ.
 - Any reverse proxy.
 
 ### 18.3 Upgrades
@@ -1670,6 +1694,7 @@ jobs_dir     = "/var/lib/docwizard-jobs"
 cache_dir    = "/var/lib/docwizard-cache"
 durability   = "full"                       # or "normal", see §7.3
 serve_static = false
+trusted_proxies = "private_ranges"          # proxies whose X-Forwarded-For counts, see §7.2
 source_url   = "https://git.example.org/docwizard"     # AGPL source offer
 index_public_sites = true                   # search engines may index public publications (§14.4)
 
@@ -1677,6 +1702,7 @@ index_public_sites = true                   # search engines may index public pu
 secret_key_file        = "/run/secrets/docwizard_key"
 allow_private_outbound = ["nextcloud.lan"]          # exceptions to the SSRF policy
 session_idle_days      = 14
+session_max_days       = 30
 guest_session_hours    = 24
 captcha_provider       = ""                          # turnstile | hcaptcha
 captcha_site_key       = ""
@@ -1716,6 +1742,7 @@ worker_socket       = "/var/lib/docwizard-jobs/worker.sock"
 concurrency         = 4
 timeout_seconds     = 90
 memory_mb           = 1536
+disk_mb             = 2048
 preview_debounce_ms = 300
 default_layout      = "default"
 fast_lane           = 1      # slots LaTeX can't take (§9.2)
@@ -1725,6 +1752,7 @@ user_exports        = 2      # per person, queued or running
 per_user_rpm        = 0      # renders per person per minute; 0: no limit
 latex_daily_limit   = 0      # LaTeX builds per person per day; 0: no limit
 allow_latex         = true   # users.allow_latex overrides it per account
+user_template_installs = false # everyone, not only admins, may install from latextemplates.com
 
 [assist]
 url                 = ""     # an OpenAI-compatible API for the writing helper (§8.10); empty: off

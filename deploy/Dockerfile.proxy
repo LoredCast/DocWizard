@@ -1,6 +1,6 @@
 # Caddy with the static files under /srv/static/<release>/ (ARCHITECTURE.md §18.1).
 # The Harper grammar checker (§6.8) is fetched, checked against its pinned SHA-256, in a build stage.
-FROM python:3.12-alpine AS harper
+FROM python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc AS harper
 COPY deploy/fetch_tools.py /fetch_tools.py
 RUN python3 -I /fetch_tools.py --harper /harper
 # pandoc and Typst as WebAssembly, for the PDF preview made in the browser (§6.4); leave out with
@@ -9,7 +9,7 @@ ARG BROWSER_RENDER=1
 RUN if [ "$BROWSER_RENDER" = "1" ]; then python3 -I /fetch_tools.py --browser-render /browser-render; \
     else mkdir /browser-render; fi
 
-FROM caddy:2.10-alpine
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 ARG RELEASE=0.1.0
 COPY web /srv/static/${RELEASE}

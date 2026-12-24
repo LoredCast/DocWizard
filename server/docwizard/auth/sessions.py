@@ -73,11 +73,12 @@ def delete_by_prefix(conn: sqlite3.Connection, user_id: int, prefix: str) -> Non
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (row["token_hash"],))
 
 
-def touch(conn: sqlite3.Connection, sess: Session, idle_seconds: int) -> None:
+def touch(conn: sqlite3.Connection, sess: Session, idle_seconds: int, max_seconds: int) -> None:
+    """Keep a session that is in use, but never longer than *max_seconds* after its login."""
     now = time.time()
     conn.execute(
-        "UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?",
-        (now, now + idle_seconds, sess.token_hash),
+        "UPDATE sessions SET last_seen_at = ?, expires_at = MIN(?, created_at + ?) WHERE token_hash = ?",
+        (now, now + idle_seconds, max_seconds, sess.token_hash),
     )
 
 

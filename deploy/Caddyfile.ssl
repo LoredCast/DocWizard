@@ -3,6 +3,9 @@
 {
 	servers {
 		trusted_proxies static {$DOCWIZARD_TRUSTED_PROXIES:private_ranges}
+		timeouts {
+			read_header 15s
+		}
 	}
 }
 
@@ -31,6 +34,11 @@
 
 {$DOCWIZARD_PUBLISH_HOST} {
 	encode zstd gzip
+
+	# Only the password and typo forms are sent here. The app limits request bodies on its own origin.
+	request_body {
+		max_size 1MB
+	}
 
 	# Previews: served by the app through capability URLs; the app sets their headers.
 	handle /_preview/* {

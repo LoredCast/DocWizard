@@ -211,7 +211,7 @@ def register(app) -> None:
         if not pub["password_hash"]:
             raise HTTPError(404, "not_found")
         form = await req.form()
-        if not unlock_bucket.allow(f"{req.client_ip}|{pub['slug']}"):
+        if not unlock_bucket.allow(f"{req.throttle_ip}|{pub['slug']}"):
             return unlock_form(req, pub, _(req, "Too many tries. Wait a minute, then try again."), 429)
         ok = await asyncio.to_thread(passwords.verify_password, form.get("password", ""), pub["password_hash"])
         if not ok:
@@ -260,7 +260,7 @@ def register(app) -> None:
             return page(_(req, "Thank you"), f"<h1>{htmllib.escape(_(req, 'Thank you'))}</h1>", lang_of(req))
         if not values["passage"] or not values["correction"]:
             return report_form(req, pub, values, _(req, "Write the passage and how it should read."), 400)
-        if not report_bucket.allow(req.client_ip) or not site_bucket.allow(pub["slug"]):
+        if not report_bucket.allow(req.throttle_ip) or not site_bucket.allow(pub["slug"]):
             return report_form(req, pub, values, _(req, "Too many reports right now. Try again in a few minutes."), 429)
         try:
             await suggest(pub, values)

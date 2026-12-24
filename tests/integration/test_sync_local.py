@@ -1,7 +1,9 @@
 """Sync with a folder on the server (§12.6) and with a git repository (§12.7)."""
 
 import os
+import secrets
 import shutil
+import time
 
 import pytest
 
@@ -215,3 +217,65 @@ async def test_git_addresses_are_checked(client, app, repo):
     await app.set_setting("allow_private_outbound", [])
     r = await connect_git(client, pid, repo)
     assert r.status == 400 and "private address" in r.text
+
+
+@needs_git
+async def test_git_repositories_over_the_limit_are_refused(client, app, repo, monkeypatch):
+    from docwizard.sync import git as gitsync
+
+    pid = await new_project(client)
+    assert (await connect_git(client, pid, repo)).status == 201
+    await run(client, pid)
+    target = await app.db.fetchone("SELECT id FROM sync_targets")
+    clone = app.cfg.data_dir / "sync-git" / str(target["id"])
+
+    async def refused():
+        r = await client.post(f"/api/projects/{pid}/sync/run", json={})
+        assert "too large to sync" in r.text, r.text
+        assert not clone.exists()
+
+    # A small pack that turns into large files.
+    app.cfg.sync.git_max_mb = 1
+    repo.commit({"zeros.txt": "0" * 3_000_000})
+    await refused()
+    repo.commit({"zeros.txt": None})
+    await run(client, pid)
+    assert clone.is_dir()
+
+    # Too many files, and more data than the limit on the way in.
+    monkeypatch.setattr(gitsync, "MAX_FILES", 1)
+    await refused()
+    monkeypatch.setattr(gitsync, "MAX_FILES", 50_000)
+    repo.commit({"noise.txt": secrets.token_hex(1_500_000)})
+    await refused()
+
+
+@needs_git
+async def test_git_clones_dont_grow_with_every_fetch(client, app, repo, monkeypatch):
+    from docwizard.sync import git as gitsync
+
+    monkeypatch.setattr(gitsync, "MAX_PACKS", 3)
+    pid = await new_project(client)
+    assert (await connect_git(client, pid, repo)).status == 201
+    for i in range(8):
+        repo.commit({"notes.md": f"# Round {i}\n"})
+        await run(client, pid)
+    assert len(list((app.cfg.data_dir / "sync-git").glob("*/.git/objects/pack/*.pack"))) <= 4
+    assert await text_of(app, pid, "notes.md") == "# Round 7\n"
+
+
+@needs_git
+def test_git_is_stopped_with_its_helpers(tmp_path, monkeypatch):
+    """A helper that outlives git would keep the transfer, and the thread waiting for it, alive."""
+    from docwizard.netpolicy import Policy
+    from docwizard.sync import git as gitsync
+
+    fake = tmp_path / "bin" / "git"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\nsleep 30 &\nsleep 30\n")
+    fake.chmod(0o755)
+    remote = gitsync.GitRemote(Policy(), tmp_path / "clone", "https://git.example/a.git", "main", timeout=0.5)
+    started = time.monotonic()
+    with pytest.raises(gitsync.GitError, match="took too long"):
+        remote._git("fetch", env={"PATH": f"{fake.parent}:/usr/bin:/bin"}, cwd=tmp_path)
+    assert time.monotonic() - started < 10

@@ -21,7 +21,6 @@ from ..projects import service as svc
 
 log = logging.getLogger("docwizard.accounts")
 
-RECENT_LOGIN_SECONDS = 15 * 60  # deleting an account without a password needs a login this recent
 EXPORT_KEEP_SECONDS = 3600
 
 _BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("FxiOS/", "Firefox"),
@@ -179,8 +178,8 @@ def register(app) -> None:
         meta = {"exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "server": cfg.server.public_url,
                 "account": account, "projects": projects, "comments": comments, "logins": identities,
                 "citation_libraries": libraries, "custom_layouts": layouts}
-        out_dir = cfg.cache_dir / "exports"
-        await asyncio.to_thread(_prune_exports, out_dir)
+        out_dir = cfg.private_cache_dir / "exports"
+        await asyncio.to_thread(prune_exports, out_dir)
         target = out_dir / f"{secrets.token_hex(12)}.zip"
         out_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -215,13 +214,11 @@ def register(app) -> None:
             return await fail("Type your username to confirm.")
         row = await app.db.read(lambda c: users.get_by_username(c, user.username))
         if row["password_hash"] is not None:
-            if not await asyncio.to_thread(users.authenticate, row, form.get("password", "")):
-                return await fail("The current password is wrong.")
-        else:
-            created = await app.db.fetchone("SELECT created_at FROM sessions WHERE token_hash = ?",
-                                            (req.session.token_hash,))
-            if created is None or time.time() - created["created_at"] > RECENT_LOGIN_SECONDS:
-                return await fail("Log out and in again, then delete the account within 15 minutes.")
+            problem = await app.password_problem(req, form.get("password", ""))
+            if problem:
+                return await fail(problem)
+        elif not await app.recently_logged_in(req):
+            return await fail("Log out and in again, then delete the account within 15 minutes.")
         if user.totp and not await app.check_totp_code(uid, form.get("code", "").strip()):
             return await fail("The two-step login code is wrong.")
         if user.is_admin:
@@ -278,7 +275,7 @@ def register(app) -> None:
     r.add("POST", "/settings/delete-account", delete_account, totp_exempt=True)
 
 
-def _prune_exports(folder: Path) -> None:
+def prune_exports(folder: Path) -> None:
     """Exports are files so big accounts don't fill memory; they go after an hour."""
     if not folder.is_dir():
         return

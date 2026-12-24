@@ -30,6 +30,9 @@ class ServerConfig:
     cache_dir: str = "./data/cache"
     durability: str = "full"
     serve_static: bool = True
+    # Proxies in front of the app whose X-Forwarded-For counts (§7.2): addresses and networks, separated
+    # by spaces; private_ranges stands for the private ones.
+    trusted_proxies: str = "private_ranges"
     source_url: str = "https://github.com/LoredCast/DocWizard"
     release: str = ""
     # Search engines may index public publications (§14.4). Unlisted ones are never indexed.
@@ -50,6 +53,7 @@ class SecurityConfig:
     secret_key_file: str = ""
     allow_private_outbound: list[str] = field(default_factory=list)
     session_idle_days: int = 14
+    session_max_days: int = 30  # then a new login is needed, however much the session is used
     guest_session_hours: int = 24
     # An optional anti-bot challenge on registration and password reset (§13.2): "turnstile"
     # (Cloudflare) or "hcaptcha", checked on the server with captcha_secret. Empty: off.
@@ -63,7 +67,7 @@ class AccountsConfig:
     registration: str = "closed"  # open | invite | oidc-only | closed (invite: admins invite people)
     guests: bool = True
     guest_max_role: str = "editor"
-    require_totp_for_admins: bool = False
+    require_totp_for_admins: bool = True
     min_password_length: int = 12
     # Registration asks for an email address, and publishing, sync and Zotero wait until it is
     # confirmed through a mailed link (§13.2). Needs [smtp].
@@ -80,6 +84,7 @@ class RenderConfig:
     concurrency: int = 2  # jobs at once; give the worker the same number (DOCWIZARD_WORKER_CONCURRENCY)
     timeout_seconds: int = 90  # users.render_timeout_seconds overrides it for the projects someone owns
     memory_mb: int = 1536
+    disk_mb: int = 2048  # what one render may write in total
     preview_debounce_ms: int = 300
     default_layout: str = "default"
     # Fairness (§9.2). Slots kept for quick targets (HTML, Typst PDF, Word...), so LaTeX builds can't
@@ -91,6 +96,9 @@ class RenderConfig:
     latex_daily_limit: int = 0  # LaTeX builds per person per day; 0: no limit
     # LaTeX for projects whose owner has no users.allow_latex setting of their own.
     allow_latex: bool = True
+    # Whether everyone may install templates from latextemplates.com, or only admins. An installed
+    # template is there for the whole server.
+    user_template_installs: bool = False
 
 
 @dataclass
@@ -126,6 +134,7 @@ class SyncConfig:
     folder_roots: list[str] = field(default_factory=list)
     # Git repositories over HTTPS (§12.7). Needs the git command on the app's PATH.
     git: bool = True
+    git_max_mb: int = 500  # the largest repository, both as sent and as files
 
 
 @dataclass
@@ -205,6 +214,12 @@ class Config:
     @property
     def cache_dir(self) -> Path:
         return Path(self.server.cache_dir)
+
+    @property
+    def private_cache_dir(self) -> Path:
+        """Cached files that belong to someone: account exports and Zotero attachments. Render jobs
+        can read everything in cache_dir, so these live with the app's data instead (§9.2)."""
+        return self.data_dir / "private-cache"
 
     @property
     def db_path(self) -> Path:

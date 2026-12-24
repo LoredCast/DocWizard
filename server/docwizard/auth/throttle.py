@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
+
+
+MAX_KEYS = 100_000
+MAX_KEY_LENGTH = 200
 
 
 class TokenBucket:
@@ -13,15 +18,25 @@ class TokenBucket:
 
     def allow(self, key: str, cost: float = 1.0, now: float | None = None) -> bool:
         now = time.monotonic() if now is None else now
+        if len(key) > MAX_KEY_LENGTH:
+            key = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()
         tokens, last = self._buckets.get(key, (self.capacity, now))
         tokens = min(self.capacity, tokens + (now - last) * self.rate)
-        if tokens < cost:
-            self._buckets[key] = (tokens, now)
-            return False
-        self._buckets[key] = (tokens - cost, now)
-        if len(self._buckets) > 100_000:
-            self._buckets.clear()  # crude bound on memory; buckets refill anyway
-        return True
+        ok = tokens >= cost
+        self._buckets[key] = (tokens - cost if ok else tokens, now)
+        if len(self._buckets) > MAX_KEYS:
+            self._trim(now)
+        return ok
+
+    def _trim(self, now: float) -> None:
+        """Make room: buckets that are full again say nothing. If that isn't enough, those that
+        refused someone most recently matter most, so the fullest tenth goes."""
+        self._buckets = {k: (t, last) for k, (t, last) in self._buckets.items()
+                         if t + (now - last) * self.rate < self.capacity}
+        if len(self._buckets) > MAX_KEYS * 9 // 10:
+            fullest = sorted(self._buckets, key=lambda k: -(self._buckets[k][0] + (now - self._buckets[k][1]) * self.rate))
+            for key in fullest[:len(self._buckets) - MAX_KEYS * 9 // 10]:
+                del self._buckets[key]
 
 
 def normalize_email(email: str | None) -> str:
@@ -34,6 +49,8 @@ class LoginThrottle:
     Registrations and password reset requests have buckets of their own, keyed by the
     address they come from and the email address or name they are for, so people who
     sign up at the same time never share one bucket for the whole server.
+
+    Addresses come first: one that is out of tries can't use up anyone's account bucket.
     """
 
     def __init__(self) -> None:
@@ -48,18 +65,12 @@ class LoginThrottle:
         self.forgot_ident = TokenBucket(3, 3 / 3600)
 
     def allow(self, username: str, ip: str) -> bool:
-        ok_ip = self.per_ip.allow(ip)
-        ok_account = self.per_account.allow(username.lower())
-        return ok_ip and ok_account
+        return self.per_ip.allow(ip) and self.per_account.allow(username.lower())
 
     def allow_register(self, ip: str, email: str | None = None) -> bool:
-        ok_ip = self.register_ip.allow(ip)
         email = normalize_email(email)
-        ok_email = self.register_email.allow(email) if email else True
-        return ok_ip and ok_email
+        return self.register_ip.allow(ip) and (not email or self.register_email.allow(email))
 
     def allow_forgot(self, ip: str, identifier: str) -> bool:
-        ok_ip = self.forgot_ip.allow(ip)
         ident = normalize_email(identifier)
-        ok_ident = self.forgot_ident.allow(ident) if ident else True
-        return ok_ip and ok_ident
+        return self.forgot_ip.allow(ip) and (not ident or self.forgot_ident.allow(ident))

@@ -163,7 +163,8 @@ def client_for(app, target: dict):
         if not app.cfg.sync.git:
             raise SyncError("Git sync is turned off on this server.")
         return GitRemote(app.net, git_workdir(app, target["id"]), target["base_url"], target["branch"],
-                         username=target["username"], token=password, author=git_author(target))
+                         username=target["username"], token=password, author=git_author(target),
+                         max_mb=app.cfg.sync.git_max_mb)
     root = target["base_url"].rstrip("/")
     if target["remote_path"]:
         root += "/" + quote(target["remote_path"].strip("/"), safe="/")

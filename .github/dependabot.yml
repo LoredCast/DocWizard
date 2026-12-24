@@ -1,0 +1,23 @@
+# New versions of the pinned actions and base images. Python and browser packages are updated by hand
+# (ARCHITECTURE.md §17.5); the Audit workflow reports known vulnerabilities in them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: nightly
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 } # a hijacked release is usually found within days
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /deploy
+    target-branch: nightly
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      images: { patterns: ["*"] }
+    ignore:
+      # Python moves on purpose, with requirements.lock and CI.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -20,6 +20,17 @@ async def register(app, username, email="", ip="198.51.100.1", **extra):
     return cl, r
 
 
+async def until(done):
+    """Wait for something that happens after the answer."""
+    import asyncio
+
+    for _ in range(200):
+        if done():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("nothing happened")
+
+
 async def csrf_of(client, path="/settings"):
     page = await client.get(path)
     return re.search(r'name="_csrf" value="([^"]+)"', page.text).group(1)
@@ -63,8 +74,6 @@ async def test_email_confirmation_gates_publishing(app):
     ada, r = await register(app, "ada", email="Ada@Example.org")
     assert r.status == 303 and r.header("location") == "/?verify=sent"
     assert len(sent) == 1 and sent[0]["To"] == "Ada@Example.org"
-    _, r = await register(app, "copycat", email="ada@example.org")
-    assert r.status == 400 and "Another account uses this email address" in r.text
 
     # Unconfirmed: the home page says so, and publishing answers with a clear message.
     assert "Confirm your email address to publish" in (await ada.get("/")).text
@@ -200,3 +209,105 @@ def test_config_files_from_older_releases_still_load(tmp_path):
         assert "smtp" in str(exc)
     else:
         raise AssertionError("require_email_verification without [smtp] should not load")
+
+
+async def test_login_limit_holds_against_made_up_addresses(app):
+    """The outer proxy appends to X-Forwarded-For, so an attacker controls what comes first (§7.2)."""
+    cl = Client(app)
+    statuses = [(await cl.post("/login", form={"username": f"user{i}", "password": "x"}, headers={
+        "x-forwarded-for": f"6.6.6.{i}, 203.0.113.9, 172.18.0.1"})).status for i in range(31)]
+    assert statuses[:30] == [400] * 30 and statuses[30] == 429
+
+
+async def test_who_has_an_account_is_only_told_to_the_address(app):
+    sent = []
+    app.mail.transport = sent.append
+    ada, _ = await register(app, "ada", email="ada@example.org")
+    await ada.post(link_in(sent[0]), form={"_csrf": await csrf_of(ada)})
+
+    # Someone tries Ada's address, someone else a free one: everything they see is the same.
+    seen = []
+    for name, email in (("eve", "ADA@example.org"), ("bob", "bob@example.org")):
+        cl, r = await register(app, name, email=email)
+        page = (await cl.get("/settings")).text
+        assert f"Waiting for confirmation: {email}" in page and "Send the confirmation link again" in page
+        row = await app.db.fetchone("SELECT email FROM users WHERE username = ?", (name,))
+        seen.append((r.status, r.header("location"), row["email"]))
+        r = await cl.post("/settings/email", form={"_csrf": await csrf_of(cl), "action": "resend"})
+        seen[-1] += (r.status, r.header("location"))
+    assert seen[0] == seen[1] == (303, "/?verify=sent", None, 303, "/settings?saved=email-sent#email")
+
+    # Ada learns about it, and there is no link that would hand over the address.
+    notes = [m for m in sent[1:] if m["To"].lower() == "ada@example.org"]
+    assert len(notes) == 2 and all("already belongs to your account ada" in m.get_content() for m in notes)
+    assert not any("/verify/" in m.get_content() for m in notes)
+
+    # Changing the address in the settings answers the same way.
+    app.throttle.register_email._buckets.clear()  # three mails to an address are the limit
+    bob = Client(app)
+    await bob.login("bob", "a long enough password")
+    r = await bob.post("/settings/email", form={"_csrf": await csrf_of(bob), "email": "ada@example.org",
+                                                "current": "a long enough password"})
+    assert r.status == 303 and "already belongs" in sent[-1].get_content()
+
+
+async def test_forgot_answers_before_it_looks(app):
+    """The time to send a mail would tell that there is an account."""
+    import asyncio
+
+    sent = []
+    app.mail.transport = sent.append
+    dora, _ = await register(app, "dora", email="dora@example.org")
+    await dora.post(link_in(sent.pop()), form={"_csrf": await csrf_of(dora)})
+    release = asyncio.Event()
+    send = app.mail.send
+
+    async def slow(*args):
+        await release.wait()
+        await send(*args)
+
+    app.mail.send = slow
+    r = await asyncio.wait_for(Client(app).post("/forgot", form={"identifier": "dora"}), 5)
+    assert "If an account" in r.text and not sent
+    release.set()
+    await until(lambda: sent)
+    assert "/reset/" in sent[0].get_content()
+
+
+async def test_passwords_cant_be_guessed_through_the_settings(app):
+    finn, _ = await register(app, "finn")
+    csrf = await csrf_of(finn)
+    for _ in range(10):
+        r = await finn.post("/settings/password", form={"_csrf": csrf, "current": "wrong", "new": "another long password"})
+        assert "current password is wrong" in r.text
+    r = await finn.post("/settings/password", form={"_csrf": csrf, "current": "a long enough password",
+                                                    "new": "another long password"})
+    assert r.status == 400 and "Too many attempts" in r.text
+
+
+async def test_sessions_end_however_much_they_are_used(app):
+    gina, _ = await register(app, "gina")
+
+    async def age(days):
+        await app.db.execute("UPDATE sessions SET created_at = ?, last_seen_at = ?",
+                             (time.time() - days * 86400, time.time() - 3600))
+
+    await age(29)
+    assert (await gina.get("/api/me")).json()["user"]["username"] == "gina"
+    left = (await app.db.fetchone("SELECT expires_at FROM sessions"))[0] - time.time()
+    assert 0 < left <= 86400  # not another 14 days
+    await age(31)
+    await gina.get("/api/me")
+    assert (await gina.get("/api/me")).status == 401
+
+
+async def test_admins_need_two_step_login_by_default(app, client):
+    from docwizard import config
+
+    assert config.load(None, env={}).accounts.require_totp_for_admins
+    app.cfg.accounts.require_totp_for_admins = True
+    r = await client.get("/admin/settings")
+    assert r.status == 303 and "totp=required" in r.header("location")
+    assert (await client.get("/settings")).status == 200
+    hans, _ = await register(app, "hans")
+    assert (await hans.get("/")).status == 200

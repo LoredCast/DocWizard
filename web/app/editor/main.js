@@ -95,7 +95,8 @@ let deckVersion = -1;
 
 // -- Preferences ---------------------------------------------------------
 const root = document.documentElement;
-root.style.setProperty("--editor-font", snap.prefs.font === "mono" ? "var(--mono)" : "var(--font)");
+const editorFonts = { sans: "var(--font)", serif: "var(--serif)", mono: "var(--mono)" };
+root.style.setProperty("--editor-font", editorFonts[snap.prefs.font] ?? "var(--font)");
 root.style.setProperty("--editor-size", `${snap.prefs.size}px`);
 
 const stored = (key, fallback) => {
@@ -1941,7 +1942,7 @@ function paletteItems() {
   }
   // The Actions menu, as it is now (what's hidden or not allowed here stays out).
   for (const node of document.querySelectorAll("#toolbar-buttons button, #toolbar-buttons a.button")) {
-    if (!shown_(node) || node.id === "open-palette") continue;
+    if (!shown_(node) || node.id === "open-palette" || node.id === "open-options") continue;
     const group = node.closest(".menu-group")?.querySelector(".menu-heading")?.textContent ?? "";
     const pressed = node.getAttribute("aria-pressed");
     add({ id: `menu:${node.id || labelOf(node)}`, label: labelOf(node), group,

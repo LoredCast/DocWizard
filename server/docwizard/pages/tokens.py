@@ -69,17 +69,29 @@ def register(app) -> None:
 
     app.mail_account_link = mail_link
 
-    async def mail_verify_link(user_id: int, email: str) -> str:
-        """Mail a link that confirms *email* for the account. Raises MailError."""
+    async def mail_verify_link(user_id: int, email: str) -> None:
+        """Mail a link that confirms *email* for the account. Raises MailError.
+
+        When another account has the address, its owner gets a note instead of a link, and the page
+        says the same as always: whether an address has an account is nobody else's business."""
         row = await app.db.fetchone("SELECT username, display_name FROM users WHERE id = ?", (user_id,))
         if row is None:
             raise MailError("No such account.")
         url = await issue(user_id, "verify", None, email)
+        owner = await app.db.fetchone("SELECT username, display_name FROM users WHERE id IS NOT ? AND"
+                                      " lower(email) = lower(?)", (user_id, email))
+        if owner is not None:
+            base = cfg.server.public_url.rstrip("/")
+            body = (f"Hello {owner['display_name']},\n\nsomeone tried to use {email} for a DocWizard account at"
+                    f" {base}. It already belongs to your account {owner['username']}, so nothing was changed.\n\n"
+                    f"If that was you, log in with this username, or choose a new password here:\n\n{base}/forgot\n\n"
+                    "If not, ignore this message.\n")
+            await app.mail.send(email, "You already have a DocWizard account", body)
+            return
         body = (f"Hello {row['display_name']},\n\nplease confirm that {email} is the email address of the"
                 f" DocWizard account {row['username']} at {cfg.server.public_url}:\n\n{url}\n\n"
                 "This link works once and for 2 days. If you didn't ask for this, ignore this message.\n")
         await app.mail.send(email, "Confirm your email address for DocWizard", body)
-        return url
 
     app.mail_verify_link = mail_verify_link
 
@@ -104,10 +116,15 @@ def register(app) -> None:
         ident = form.get("identifier", "").strip()
         if not app.mail.enabled:
             return forgot(req, sent=False, mail=False, error=None)
-        if not app.throttle.allow_forgot(req.client_ip, ident):
+        if not app.throttle.allow_forgot(req.throttle_ip, ident):
             return forgot(req, 429, sent=False, mail=True, error="Too many attempts. Wait a few minutes and try again.")
         if not await captcha.verify(app, form, req.client_ip):
             return forgot(req, 400, sent=False, mail=True, error="Please confirm that you're not a robot.")
+        app.background(send_reset(ident, req.client_ip), "password-forgot")
+        return forgot(req, sent=True, mail=True, error=None)
+
+    async def send_reset(ident: str, ip: str) -> None:
+        """Runs after the answer, which says and takes the same whether there is an account or not."""
         row = await app.db.fetchone("SELECT id, email FROM users WHERE active = 1 AND password_hash IS NOT NULL"
                                     " AND (username = ? OR (email IS NOT NULL AND lower(email) = lower(?)))",
                                     (ident, ident))
@@ -115,10 +132,9 @@ def register(app) -> None:
             try:
                 await mail_link(row["id"], "reset")
                 await app.db.execute("INSERT INTO audit_log(actor, action, meta_json) VALUES (?, 'password.forgot', ?)",
-                                     (f"user:{row['id']}", json.dumps({"ip": req.client_ip})))
+                                     (f"user:{row['id']}", json.dumps({"ip": ip})))
             except MailError:
-                pass  # logged; the answer stays the same so it reveals nothing about accounts
-        return forgot(req, sent=True, mail=True, error=None)
+                pass  # logged where it happened
 
     async def reset_page(req: Request) -> Response:
         row = await load(req.param("token"))

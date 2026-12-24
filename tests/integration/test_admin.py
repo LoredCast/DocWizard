@@ -3,6 +3,7 @@
 import re
 
 from tests.asgi_client import Client
+from tests.integration.test_hosting_accounts import until
 from tests.integration.test_sharing import make_user
 
 
@@ -62,7 +63,8 @@ async def test_reset_by_mail_and_forgot_password(app, client):
     r = await anon.post("/forgot", form={"identifier": "nobody"})
     assert "If an account" in r.text and len(sent) == 1
     r = await anon.post("/forgot", form={"identifier": "OLGA@example.org"})
-    assert "If an account" in r.text and len(sent) == 2
+    assert "If an account" in r.text
+    await until(lambda: len(sent) == 2)
     url = re.search(r"(http\S+/reset/\S+)", sent[1].get_content()).group(1)
     path = "/" + url.split("://", 1)[1].split("/", 1)[1]
     # The earlier link stopped working when the new one was issued.

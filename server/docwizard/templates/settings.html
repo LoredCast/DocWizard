@@ -21,7 +21,7 @@
     </label>
     <label>{{ _("Editor font") }}
       <select name="editor_font">
-        {% for value, label in [("sans", "Sans"), ("mono", "Mono")] %}
+        {% for value, label in [("sans", "Sans"), ("serif", "Serif"), ("mono", "Mono")] %}
         <option value="{{ value }}" {% if user.preferences.get("editor_font", "sans") == value %}selected{% endif %}>{{ _(label) }}</option>
         {% endfor %}
       </select>
@@ -85,17 +85,17 @@
   <p>{{ user.email }}
     {% if user.email_verified %}<span class="ok">{{ _("Confirmed") }}</span>
     {% else %}<span class="error">{{ _("Not confirmed") }}</span>{% endif %}</p>
-  {% if not user.email_verified and mail %}
+  {% elif not email_pending %}
+  <p class="muted">{{ _("No email address. Add one to reset your password yourself and to get notifications.") }}</p>
+  {% endif %}
+  {% if email_pending and (email_pending|lower) != ((user.email or "")|lower) %}<p class="muted">{{ _("Waiting for confirmation: {email}", email=email_pending) }}</p>{% endif %}
+  {% if mail and (email_pending or (user.email and not user.email_verified)) %}
   <form method="post" action="/settings/email" class="inline">
     <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="resend">
     <button type="submit">{{ _("Send the confirmation link again") }}</button>
   </form>
-  {% if email_required %}<p class="muted">{{ _("Publishing, sync and Zotero libraries work once your address is confirmed.") }}</p>{% endif %}
+  {% if email_required and not user.email_verified %}<p class="muted">{{ _("Publishing, sync and Zotero libraries work once your address is confirmed.") }}</p>{% endif %}
   {% endif %}
-  {% else %}
-  <p class="muted">{{ _("No email address. Add one to reset your password yourself and to get notifications.") }}</p>
-  {% endif %}
-  {% if email_pending and (email_pending|lower) != ((user.email or "")|lower) %}<p class="muted">{{ _("Waiting for confirmation: {email}", email=email_pending) }}</p>{% endif %}
   <form method="post" action="/settings/email" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     <label>{{ _("New email address") if user.email else _("Email address") }} <input name="email" type="email" autocomplete="email" maxlength="200" required></label>
@@ -213,7 +213,13 @@
     </li>
     {% endfor %}
   </ul>
-  {% for p in linkable %}<p><a class="button" href="/login/oidc/{{ p.id }}?link=1">{{ _("Link {provider}", provider=p.label) }}</a></p>{% endfor %}
+  {% for p in linkable %}
+  <form method="post" action="/settings/identities/link" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="provider" value="{{ p.id }}">
+    {% if has_password %}<label>{{ _("Current password") }} <input name="password" type="password" autocomplete="current-password" required></label>{% endif %}
+    <div class="buttons"><button type="submit">{{ _("Link {provider}", provider=p.label) }}</button></div>
+  </form>
+  {% endfor %}
   {% if saved == "linked" %}<p role="status">{{ _("Linked.") }}</p>{% endif %}
   {% if link_error %}<p class="error" role="alert">{{ _(link_error) }}</p>{% endif %}
   {% endif %}

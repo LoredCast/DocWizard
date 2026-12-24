@@ -6,7 +6,9 @@ import asyncio
 import collections
 import json
 import logging
+import os
 import secrets
+import shutil
 import time
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from . import config as config_mod
 from .auth import sessions, users
 from .auth.throttle import LoginThrottle
 from .db.database import Database
-from .http import csrf
+from .http import clientip, csrf
 from .http.request import HTTPError, Request
 from .http.response import Response, apply_security_headers, error_json, guess_type, html
 from .http.router import Router
@@ -72,6 +74,7 @@ class App:
         self.router = Router()
         self.templates = make_env()
         self.throttle = LoginThrottle()
+        self.trusted_proxies = clientip.parse_networks(self.cfg.server.trusted_proxies)
         self.static_prefix = f"/static/{static_version(self.cfg)}"
         self.started = False
         self.settings: dict = {}
@@ -130,6 +133,7 @@ class App:
     POLICY_KEYS = {"registration": "accounts", "guests": "accounts", "guest_max_role": "accounts",
                    "require_totp_for_admins": "accounts", "require_email_verification": "accounts",
                    "min_password_length": "accounts", "default_layout": "render",
+                   "user_template_installs": "render",
                    "allow_private_outbound": "security"}
 
     def policy(self, key: str):
@@ -195,6 +199,7 @@ class App:
                               " ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
                               (key, json.dumps(value)))
         self.settings[key] = value
+        self._ws_handler.recheck_soon()  # the guest settings apply to open editors too
 
     # -- secrets and outbound requests ------------------------------------
     @property
@@ -219,15 +224,35 @@ class App:
     def on_shutdown(self, fn) -> None:
         self._shutdown_hooks.append(fn)
 
+    def background(self, coro, name: str) -> None:
+        """Finish *coro* after the response, so that how long it takes says nothing to the client."""
+        task = self.spawn(coro, name)
+        task.add_done_callback(lambda t: t in self._tasks and self._tasks.remove(t))
+
     def spawn(self, coro, name: str) -> asyncio.Task:
         task = asyncio.create_task(coro, name=name)
         self._tasks.append(task)
         return task
 
+    def _prepare_caches(self) -> None:
+        """Keep personal files out of the cache render jobs can read (§9.2)."""
+        private = self.cfg.private_cache_dir
+        private.mkdir(exist_ok=True)
+        os.chmod(private, 0o700)
+        # Earlier releases kept these in the shared cache. Both can be made again.
+        for name in ("exports", "zotero-files"):
+            shutil.rmtree(self.cfg.cache_dir / name, ignore_errors=True)
+        # Jobs open the layout they were given by its path, but can't list everyone's.
+        for name in ("layouts", "layout-drafts"):
+            folder = self.cfg.cache_dir / name
+            folder.mkdir(parents=True, exist_ok=True)
+            os.chmod(folder, 0o711)
+
     async def startup(self) -> None:
         if self.started:
             return
         self.cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self._prepare_caches)
         await asyncio.to_thread(self.db.open)
         await self.load_settings()
         await self.search.startup()
@@ -338,11 +363,12 @@ class App:
         if sessions.needs_touch(sess):
             idle = (self.cfg.security.session_idle_days * 86400 if sess.user_id is not None
                     else self.cfg.security.guest_session_hours * 3600)
-            await self.db.write(lambda c: sessions.touch(c, sess, idle))
+            longest = self.cfg.security.session_max_days * 86400
+            await self.db.write(lambda c: sessions.touch(c, sess, idle, longest))
 
     async def handle_http(self, scope, receive, send) -> None:
         start = time.monotonic()
-        req = Request(scope, receive)
+        req = Request(scope, receive, self.trusted_proxies)
         req.nonce = secrets.token_urlsafe(16)
         req.request_id = secrets.token_hex(8)
         try:
