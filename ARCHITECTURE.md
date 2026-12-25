@@ -1017,6 +1017,7 @@ These ship with DocWizard and are pre-approved:
 - `wordcount.lua`: word count in exports, using the same rules as the editor.
 - `pagebreak.lua`: one page-break syntax that works in every output format.
 - `lang.lua`: runs first. Normalizes the document's languages, formats the date and sets the localized names of generated headings and labels ([§9.8](#98-document-languages)).
+- `wide.lua`: runs last, for web pages only. Tables and long formulas get an element of their own that scrolls sideways, so a wide one doesn't make the whole page scroll.
 - `quotes.lua`: runs after citeproc. Quotation marks in each passage's language, and language-scoped passages in Typst.
 - `runin.lua`: headings that run into their paragraph (APA levels 4–5, IEEE level 3), when the layout asks for them.
 - `screenplay.lua` and `avscript.lua`: script elements for the script layouts (§9.3).
@@ -1024,7 +1025,7 @@ These ship with DocWizard and are pre-approved:
 - `diagram.lua`: code blocks of class `mermaid` (flowcharts), `dot`/`graphviz` and `cetz` (or `typst` with `.diagram`) become pictures, drawn in the job by Graphviz's `dot` and Typst. Mermaid flowcharts are translated to Graphviz, since Mermaid itself needs a browser. In Typst output CeTZ drawings stay Typst code. A diagram that can't be drawn shows the problem in the document and the log. `dwgraphics.lua` holds what both share: Typst and SVG to PDF or PNG for LaTeX and office formats, data URLs for HTML, and figures with captions.
 - `slides.lua`: the slide layouts. Headings at the slide level start slides, higher ones section slides, `---` an untitled slide; `::: notes` are speaker notes and `::: columns` sets columns. Typst gets `#dw-slide(…)[…]` calls the layout's template draws as slides or as a handout; HTML gets one `<div class="slide" id="slide-N">` a slide for the scroll-snap deck. Other formats keep the headings.
 
-The order in a render is `lang.lua`, `data.lua`, `diagram.lua`, the layout's filters, `runin.lua`, Zotero resolution, citeproc, `quotes.lua`. The filters share `dwlocale.lua` and its data, `locales.json`.
+The order in a render is `lang.lua`, `data.lua`, `diagram.lua`, the layout's filters, `runin.lua`, Zotero resolution, citeproc, `quotes.lua`, and for HTML `wide.lua`. The filters share `dwlocale.lua` and its data, `locales.json`.
 
 ### 9.8 Document languages
 

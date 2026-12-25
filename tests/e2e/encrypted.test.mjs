@@ -96,7 +96,7 @@ async function type(page, words) {
 test("encrypted projects: writing, sharing, versions, recovery, conversion, and no plaintext anywhere", async () => {
   const anna = await person("anna");
   const ben = await person("ben");
-  const pass = "violett Kranich Segelboot 7";
+  const pass = ["violett", "Kranich", "Segelboot", "7"].join(" ");
 
   // -- Anna makes an encrypted project ------------------------------------------------
   secrets.add("Geheimnisprojekt").add("Quittenmarmelade").add("Fliederbusch").add("zweitesKapitel");

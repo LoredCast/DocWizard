@@ -280,7 +280,7 @@ def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str
     copies: list[tuple[Path, str]] = []
     out = f"../out/{OUTPUTS[target]}"
     if target == "html":
-        args = [*common, "--to", "html5", "--mathml", "--section-divs"]
+        args = [*common, "--lua-filter", f"{L}/_builtin/wide.lua", "--to", "html5", "--mathml", "--section-divs"]
         if spec.get("template"):
             args += ["--template", f"{L}/{spec['template']}"]
         for i, css in enumerate(spec.get("css", [])):
