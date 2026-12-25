@@ -67,8 +67,14 @@ jobs:
 
       - name: JavaScript syntax
         run: |
-          find web/app tests/e2e -name '*.js' -o -name '*.mjs' | sort | xargs -n1 node --check
+          # Read as modules on purpose: given a .js file by name, node --check takes it for a script,
+          # stops at the first import and reports nothing about the rest.
+          status=0
+          while read -r file; do
+            node --input-type=module --check < "$file" || { echo "::error file=$file::Syntax error"; status=1; }
+          done < <(find web/app tests/e2e -name '*.js' -o -name '*.mjs' | sort)
           node --check web/sw.js
+          exit $status
 
       - name: Translations parse and templates compile
         run: |
