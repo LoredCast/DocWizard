@@ -168,7 +168,7 @@ jobs:
             rel="pr-${{ github.event.pull_request.number || 'dev' }}"
           fi
           echo "release=${rel//\//-}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dokwizard-${{ matrix.service }}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dokwizard-${{ matrix.service }}:build-${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         if: github.event_name != 'pull_request'
@@ -208,8 +208,9 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: ${{ github.event_name != 'pull_request' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           push: ${{ github.event_name != 'pull_request' }}
-          # Only this commit's own tag here: the shared ones (nightly, main, versions) move in the
+          # Only this run's own tag here: the shared ones (nightly, main, sha-…, versions) move in the
           # tags job once all three images are pushed, so a pull never mixes images from two builds.
+          # Not the commit's: a merge and its version tag build the same commit at the same time.
           tags: ${{ steps.release.outputs.image }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: RELEASE=${{ steps.release.outputs.release }}
@@ -225,7 +226,7 @@ jobs:
             -v "$PWD/tests/container:/check:ro" "${{ steps.release.outputs.image }}" python3 -I /check/check_latex.py
 
   tags:
-    # Moves the shared tags to this commit's images together, once every image is pushed. When each
+    # Moves the shared tags to this run's images together, once every image is pushed. When each
     # image job tagged its own, a pull in between got e.g. a new proxy with an old app, whose
     # /static/<release>/ links the proxy didn't have: no stylesheets or scripts.
     needs: [images]
@@ -262,12 +263,12 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
 
-      - name: Point the shared tags at this commit's images
+      - name: Point the shared tags at this run's images
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           while read -r tag; do
-            source="${tag%:*}:sha-${GITHUB_SHA::7}"
+            source="${tag%:*}:build-${GITHUB_RUN_ID}"
             [ -n "$tag" ] && [ "$tag" != "$source" ] || continue
             docker buildx imagetools create -t "$tag" "$source"
             # Installations from before 0.4.0 pull the old image names; they keep getting updates.
