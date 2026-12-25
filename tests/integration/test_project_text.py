@@ -1,6 +1,6 @@
 """Find and replace across a project (§8.12) and spelling dictionaries (§6.8)."""
 
-from docwizard.collab.changeset import to_u16_offset
+from dokwizard.collab.changeset import to_u16_offset
 from tests.integration.test_collab import connect, new_project, open_editor
 from tests.integration.test_sharing import make_user
 

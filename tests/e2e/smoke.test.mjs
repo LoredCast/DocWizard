@@ -24,7 +24,7 @@ let server;
 let browser;
 
 before(async () => {
-  server = await startServer({ DOCWIZARD_LIMITS_DEFAULT_QUOTA_BYTES: String(QUOTA) });
+  server = await startServer({ DOKWIZARD_LIMITS_DEFAULT_QUOTA_BYTES: String(QUOTA) });
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 });
 

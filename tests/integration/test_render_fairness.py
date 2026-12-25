@@ -5,8 +5,8 @@ import asyncio
 
 import pytest
 
-from docwizard.http.request import HTTPError
-from docwizard.render.scheduler import RenderResult
+from dokwizard.http.request import HTTPError
+from dokwizard.render.scheduler import RenderResult
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 from tests.integration.test_sharing import make_user
 

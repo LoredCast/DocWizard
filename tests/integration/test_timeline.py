@@ -1,7 +1,7 @@
 """The drafting timeline (§8.5): points to scrub through, the text at each and who wrote what."""
 
-from docwizard.collab.changeset import ChangeSet
-from docwizard.projects import timeline
+from dokwizard.collab.changeset import ChangeSet
+from dokwizard.projects import timeline
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 
 

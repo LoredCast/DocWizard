@@ -23,7 +23,7 @@ async def test_only_admins_get_in(app, client):
         r = await client.get(path)
         assert r.status == 200, (path, r.text[:300])
     metrics = await client.get("/metrics")
-    assert "docwizard_users 2" in metrics.text and "# TYPE docwizard_projects gauge" in metrics.text
+    assert "dokwizard_users 2" in metrics.text and "# TYPE dokwizard_projects gauge" in metrics.text
     assert "Admin" in (await client.get("/")).text and ">Admin<" not in (await olga.get("/")).text
 
 
@@ -36,7 +36,7 @@ async def test_invite_without_mail_and_accept(app, client):
     path = url.split("://", 1)[1].split("/", 1)[1]
     guest = Client(app)
     page = await guest.get("/" + path)
-    assert page.status == 200 and "Welcome to DocWizard" in page.text
+    assert page.status == 200 and "Welcome to DokWizard" in page.text
     short = await guest.post("/" + path, form={"password": "short", "display_name": "New Person"})
     assert short.status == 400
     r = await guest.post("/" + path, form={"password": "a long enough password", "display_name": "New Person"})

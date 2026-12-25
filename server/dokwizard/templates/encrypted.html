@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Encrypted project") }} – DokWizard{% endblock %}
+{% block head %}<script type="importmap" nonce="{{ nonce }}">{"imports": {"codemirror": "{{ static }}/vendor/codemirror.js"}}</script>{% endblock %}
+{% block crumbs %}<a class="wordmark" href="/">DokWizard</a>{% if view == "project" %}<span>/</span><span id="crumb-project">{{ _("Encrypted project") }}</span>{% endif %}{% endblock %}
+{% block main_class %}content column{% endblock %}
+{% block content %}
+<div class="project-page" id="encrypted" data-view="{{ view }}" data-project="{{ project }}">
+{% if view == "login" %}
+<h1>{{ _("Invitation to an encrypted project") }}</h1>
+<p>{{ _("Encrypted projects need an account. Log in or create one, then open the invitation link again.") }}</p>
+<p class="row"><a class="button primary" href="/login">{{ _("Log in") }}</a></p>
+{% else %}
+<p class="muted" role="status">{{ _("Opening…") }}</p>
+<noscript><p>{{ _("Encrypted projects are opened by your browser and need JavaScript.") }}</p></noscript>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ static }}/app/main.js"></script>{% if view != "login" %}<script type="module" src="{{ static }}/app/encrypted/project.js"></script>{% endif %}{% endblock %}

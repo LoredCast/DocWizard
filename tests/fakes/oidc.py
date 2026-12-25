@@ -15,7 +15,7 @@ from joserfc.jwk import RSAKey
 
 
 class FakeOIDC:
-    def __init__(self, client_id="docwizard", client_secret="s3cret"):
+    def __init__(self, client_id="dokwizard", client_secret="s3cret"):
         self.client_id = client_id
         self.client_secret = client_secret
         self.key = RSAKey.generate_key(2048, parameters={"kid": "k1"}, private=True)

@@ -393,7 +393,7 @@ async function save() {
     dirty = false;
     saveStatus.textContent = t("Saved");
     for (const node of $$("[data-layout-title]")) node.textContent = saved.name;
-    document.title = `${saved.name} – DocWizard`;
+    document.title = `${saved.name} – DokWizard`;
   } catch (err) {
     saveButton.disabled = false;
     saveStatus.textContent = "";

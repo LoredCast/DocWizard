@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from docwizard import netpolicy
-from docwizard.api import assist
+from dokwizard import netpolicy
+from dokwizard.api import assist
 from tests.integration.test_collab import new_project, open_editor
 
 

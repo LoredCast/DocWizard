@@ -16,3 +16,7 @@ COPY web /srv/static/${RELEASE}
 COPY --from=harper /harper /srv/static/${RELEASE}/vendor/harper
 COPY --from=harper /browser-render /srv/static/${RELEASE}/vendor/browser-render
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+# Compose files from before 0.4.0 mount the socket at the old path and set the old variables.
+RUN mkdir -p /run/dokwizard && ln -s dokwizard /run/docwizard
+COPY deploy/proxy.sh /usr/local/bin/proxy.sh
+CMD ["sh", "/usr/local/bin/proxy.sh"]

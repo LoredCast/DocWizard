@@ -30,7 +30,7 @@ choices are offered: shortened notes throughout, and author-date. The Chicago 18
 also available, for instructors who ask for the current *Manual*.
 
 Short notes use the main title without its subtitle. With BibTeX that works on its own. In CSL-JSON, use the
-entry's `title-short` (Zotero calls it "Short Title"); when it is missing, DocWizard uses the part of the
+entry's `title-short` (Zotero calls it "Short Title"); when it is missing, DokWizard uses the part of the
 title before the colon.
 
 Options: line spacing, title page and the citation style.

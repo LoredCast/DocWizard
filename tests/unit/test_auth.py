@@ -1,8 +1,8 @@
 import pytest
 
-from docwizard.auth import passwords, permissions
-from docwizard.auth.throttle import TokenBucket
-from docwizard.http.request import HTTPError
+from dokwizard.auth import passwords, permissions
+from dokwizard.auth.throttle import TokenBucket
+from dokwizard.http.request import HTTPError
 
 
 def test_password_roundtrip_and_format():
@@ -44,7 +44,7 @@ def test_token_bucket():
 
 async def test_login_logout_and_csrf(app):
     from tests.asgi_client import Client
-    from docwizard.auth import users
+    from dokwizard.auth import users
 
     pw = passwords.hash_password("correct horse battery")
     await app.db.write(lambda c: users.create(c, "ali", pw))
@@ -91,22 +91,22 @@ async def test_register_open(app):
 
 
 def test_config_derives_same_origin_preview_for_non_loopback_host():
-    from docwizard import config
+    from dokwizard import config
 
-    cfg = config.load(None, env={"DOCWIZARD_SERVER_PUBLIC_URL": "https://write.example.org"})
+    cfg = config.load(None, env={"DOKWIZARD_SERVER_PUBLIC_URL": "https://write.example.org"})
     assert cfg.app_origin == "https://write.example.org"
     assert cfg.preview_origin == "https://write.example.org"
     assert cfg.server.preview_url == "https://write.example.org/_preview"
 
     explicit = config.load(None, env={
-        "DOCWIZARD_SERVER_PUBLIC_URL": "https://write.example.org",
-        "DOCWIZARD_SERVER_PREVIEW_URL": "https://pub.example.org/_preview",
+        "DOKWIZARD_SERVER_PUBLIC_URL": "https://write.example.org",
+        "DOKWIZARD_SERVER_PREVIEW_URL": "https://pub.example.org/_preview",
     })
     assert explicit.preview_origin == "https://pub.example.org"
 
 
 def test_request_handles_comma_separated_forwarded_headers():
-    from docwizard.http.request import Request
+    from dokwizard.http.request import Request
 
     req = Request({
         "type": "http", "method": "GET", "path": "/", "scheme": "http",
@@ -117,7 +117,7 @@ def test_request_handles_comma_separated_forwarded_headers():
 
 
 def test_client_ip_ignores_what_the_client_sent():
-    from docwizard.http.clientip import client_ip, parse_networks, throttle_key
+    from dokwizard.http.clientip import client_ip, parse_networks, throttle_key
 
     trusted = parse_networks("private_ranges")
     # The outer proxy appends the real address after the client's invention; Caddy appends the outer proxy.
@@ -142,7 +142,7 @@ def test_client_ip_ignores_what_the_client_sent():
 
 
 def test_flooding_does_not_reset_the_throttle(monkeypatch):
-    from docwizard.auth import throttle
+    from dokwizard.auth import throttle
 
     monkeypatch.setattr(throttle, "MAX_KEYS", 1000)
     t = throttle.LoginThrottle()

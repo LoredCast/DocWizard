@@ -3,8 +3,8 @@
 import json
 import re
 
-from docwizard import i18n
-from docwizard.projects import service as svc
+from dokwizard import i18n
+from dokwizard.projects import service as svc
 from tests.asgi_client import Client
 
 

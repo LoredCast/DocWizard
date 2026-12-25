@@ -3,8 +3,8 @@ import sqlite3
 
 import pytest
 
-from docwizard import config
-from docwizard.db import migrate
+from dokwizard import config
+from dokwizard.db import migrate
 
 
 def test_migrations_apply_once(db):
@@ -56,10 +56,10 @@ def test_async_write_and_read(db):
 def test_config_env_overrides(tmp_path):
     secret = tmp_path / "pw"
     secret.write_text("hunter2\n")
-    toml = tmp_path / "docwizard.toml"
+    toml = tmp_path / "dokwizard.toml"
     toml.write_text('[server]\npublic_url = "https://write.example.org"\n[render]\nconcurrency = 3\n')
-    cfg = config.load(toml, env={"DOCWIZARD_RENDER_CONCURRENCY": "4", "DOCWIZARD_SERVER_SERVE_STATIC": "false"})
+    cfg = config.load(toml, env={"DOKWIZARD_RENDER_CONCURRENCY": "4", "DOKWIZARD_SERVER_SERVE_STATIC": "false"})
     assert cfg.render.concurrency == 4
     assert cfg.server.serve_static is False
-    assert cfg.cookie_name == "__Host-docwizard"
+    assert cfg.cookie_name == "__Host-dokwizard"
     assert cfg.app_origin == "https://write.example.org"

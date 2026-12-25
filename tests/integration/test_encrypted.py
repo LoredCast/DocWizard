@@ -5,8 +5,8 @@ import base64
 import json
 import secrets
 
-from docwizard.encrypted import store
-from docwizard.projects import service as svc
+from dokwizard.encrypted import store
+from dokwizard.projects import service as svc
 from tests.asgi_client import WebSocket
 from tests.integration.test_collab import new_project
 from tests.integration.test_sharing import make_user

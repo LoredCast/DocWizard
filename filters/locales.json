@@ -1,5 +1,5 @@
 {
-  "_comment": "Document languages (ARCHITECTURE.md §9.8): names, quotation marks, date formats and the terms DocWizard generates. A tag such as de-AT is the entry for de with de-AT's entries on top. Quotation marks follow the Unicode CLDR delimiters; date formats follow CLDR's long and short formats.",
+  "_comment": "Document languages (ARCHITECTURE.md §9.8): names, quotation marks, date formats and the terms DokWizard generates. A tag such as de-AT is the entry for de with de-AT's entries on top. Quotation marks follow the Unicode CLDR delimiters; date formats follow CLDR's long and short formats.",
   "fallback": "en",
   "languages": {
     "en": {

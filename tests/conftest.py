@@ -3,7 +3,7 @@ import pytest
 
 @pytest.fixture
 def db(tmp_path):
-    from docwizard.db.database import Database
+    from dokwizard.db.database import Database
 
     database = Database(tmp_path / "test.db")
     database.open()
@@ -13,12 +13,12 @@ def db(tmp_path):
 
 @pytest.fixture(autouse=True)
 def fast_scrypt(monkeypatch):
-    monkeypatch.setenv("DOCWIZARD_SCRYPT_LOG_N", "10")
+    monkeypatch.setenv("DOKWIZARD_SCRYPT_LOG_N", "10")
 
 
 @pytest.fixture
 def cfg(tmp_path):
-    from docwizard import config
+    from dokwizard import config
 
     c = config.load(None, env={})
     c.server.data_dir = str(tmp_path / "app")
@@ -36,7 +36,7 @@ def cfg(tmp_path):
 
 @pytest.fixture
 async def app(cfg):
-    from docwizard.asgi import create_app
+    from dokwizard.asgi import create_app
 
     application = create_app(cfg)
     await application.startup()
@@ -47,7 +47,7 @@ async def app(cfg):
 @pytest.fixture
 async def client(app):
     from tests.asgi_client import Client
-    from docwizard.auth import passwords, users
+    from dokwizard.auth import passwords, users
 
     pw = passwords.hash_password("correct horse battery")
     await app.db.write(lambda c: users.create(c, "jane", pw, display_name="Jane Doe", role="admin"))

@@ -2,7 +2,7 @@
 
 import gzip
 
-from docwizard.render import synctex
+from dokwizard.render import synctex
 
 # Two lines of a paragraph from main.tex and one from chapters/two.tex, as LuaLaTeX writes them:
 # coordinates in scaled points from the page's top left (65781.76 sp to a PDF point).
@@ -11,7 +11,7 @@ SAMPLE = f"""SyncTeX Version:1
 Input:1:/srv/jobs/run/0a1b2c3d4e5f60718293a4b5c6d7e8f9/src/./main.tex
 Input:2:/usr/share/texlive/texmf-dist/tex/latex/base/article.cls
 Input:3:/srv/jobs/run/0a1b2c3d4e5f60718293a4b5c6d7e8f9/src/chapters/two.tex
-Input:4:/srv/jobs/run/0a1b2c3d4e5f60718293a4b5c6d7e8f9/src/_docwizard.tex
+Input:4:/srv/jobs/run/0a1b2c3d4e5f60718293a4b5c6d7e8f9/src/_dokwizard.tex
 Output:pdf
 Magnification:1000
 Unit:1
@@ -44,7 +44,7 @@ def test_paths_are_made_project_relative():
     assert synctex.project_path("/srv/jobs/run/abc123/src/chapters/../two.tex") == "two.tex"
     assert synctex.project_path("./main.tex") == "main.tex"
     assert synctex.project_path("/usr/share/texlive/article.cls") is None
-    assert synctex.project_path("/srv/jobs/run/abc123/src/_docwizard.tex") is None
+    assert synctex.project_path("/srv/jobs/run/abc123/src/_dokwizard.tex") is None
     assert synctex.project_path("../escape.tex") is None
 
 

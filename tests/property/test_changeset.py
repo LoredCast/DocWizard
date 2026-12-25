@@ -3,8 +3,8 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from docwizard.collab.changeset import ChangeSet, from_diff, u16len, u16slice
-from docwizard.collab.text import CHUNK_UNITS, Utf16Buffer
+from dokwizard.collab.changeset import ChangeSet, from_diff, u16len, u16slice
+from dokwizard.collab.text import CHUNK_UNITS, Utf16Buffer
 
 # Text with some astral characters, which count as two UTF-16 units.
 alphabet = st.sampled_from(list("ab c\n.") + ["é", "😀", "𝔸", "中"])
@@ -112,7 +112,7 @@ def test_buffer_chunked_edits(ops):
 
 def test_surrogate_split_rejected():
     import pytest
-    from docwizard.collab.changeset import InvalidChange
+    from dokwizard.collab.changeset import InvalidChange
 
     buf = Utf16Buffer("a😀b")
     with pytest.raises(InvalidChange):

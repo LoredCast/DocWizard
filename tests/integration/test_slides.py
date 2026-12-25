@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 
-from docwizard.projects.deck import companion_deck, first_sentence
+from dokwizard.projects.deck import companion_deck, first_sentence
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_render import HAS_TYPST, _pandoc_ok, rapp, rclient, wait_job  # noqa: F401
 

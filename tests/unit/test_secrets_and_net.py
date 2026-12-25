@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from docwizard import netpolicy, secretbox
-from docwizard.secretbox import SecretBox, SecretError
+from dokwizard import netpolicy, secretbox
+from dokwizard.secretbox import SecretBox, SecretError
 
 
 def test_seal_and_open_bind_the_row():
@@ -33,7 +33,7 @@ def test_old_keys_still_open_after_rotation():
 
 
 def test_rotate_reencrypts_columns(cfg):
-    from docwizard.db.database import Database
+    from dokwizard.db.database import Database
 
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
     db = Database(cfg.db_path, "full")

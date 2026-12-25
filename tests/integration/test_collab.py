@@ -31,7 +31,7 @@ async def connect(app, client, snap):
 
 
 def insert_at_end(snap_text, text):
-    from docwizard.collab.changeset import ChangeSet, u16len
+    from dokwizard.collab.changeset import ChangeSet, u16len
 
     n = u16len(snap_text)
     return ChangeSet.of([(n, n, text)], n).to_json()
@@ -73,7 +73,7 @@ async def test_push_broadcast_and_reject(client, app):
 
 
 async def test_foreign_client_id_and_viewer(client, app):
-    from docwizard.auth import passwords, users
+    from dokwizard.auth import passwords, users
 
     pid = await new_project(client)
     s1 = await open_editor(client, pid)
@@ -129,7 +129,7 @@ async def test_invalid_and_failed_commits_leave_no_trace(client, app):
     await ws.send({"t": "push", "doc": doc, "version": s["version"],
                    "updates": [{"clientID": s["clientID"], "changes": insert_at_end(s["text"], "kept")}]})
     assert (await ws.recv_until("updates"))["from"] == s["version"]
-    state = await app.db.read(lambda c: __import__("docwizard.projects.service", fromlist=["x"]).load_state(c, doc))
+    state = await app.db.read(lambda c: __import__("dokwizard.projects.service", fromlist=["x"]).load_state(c, doc))
     assert state.text.endswith("kept") and state.version == s["version"] + 1
     await ws.close()
 
@@ -164,7 +164,7 @@ async def test_materialize_and_outside_edit(client, app):
     room = app.rooms.loaded(doc)
     path = app.rooms.project_dir(pid) / "paper.md"
     assert path.read_text() == s["text"]
-    # Someone edits the file outside DocWizard.
+    # Someone edits the file outside DokWizard.
     outside = s["text"].replace("Write here.", "Write here, please.")
     path.write_text(outside)
     assert await room.call(room.check_disk)
@@ -173,7 +173,7 @@ async def test_materialize_and_outside_edit(client, app):
     assert room.text() == outside
     # Both sides change the same sentence: ours stays, a conflict is recorded.
     await ws.send({"t": "push", "doc": doc, "version": room.version, "updates": [{"clientID": s["clientID"],
-                   "changes": __import__("docwizard.collab.changeset", fromlist=["x"]).from_diff(
+                   "changes": __import__("dokwizard.collab.changeset", fromlist=["x"]).from_diff(
                        outside, outside.replace("please", "now")).to_json()}]})
     await ws.recv_until("updates")
     path.write_text(outside.replace("please", "later"))
@@ -191,8 +191,8 @@ async def test_materialize_and_outside_edit(client, app):
 
 async def test_crash_recovery_rewrites_file(cfg, tmp_path):
     """Committed edits that never reached the file are written at startup (§11.2)."""
-    from docwizard.asgi import create_app
-    from docwizard.auth import passwords, users
+    from dokwizard.asgi import create_app
+    from dokwizard.auth import passwords, users
 
     app = create_app(cfg)
     await app.startup()

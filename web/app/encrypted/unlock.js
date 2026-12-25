@@ -72,8 +72,8 @@ export function showCode(code) {
         el("button", { type: "button", onclick: async () => {
           try { await navigator.clipboard.writeText(code); copied.textContent = t("Copied"); } catch { /* select it by hand */ }
         } }, t("Copy")),
-        el("a", { class: "button", download: "docwizard-recovery-code.txt",
-          href: `data:text/plain;charset=utf-8,${encodeURIComponent(`DocWizard\n${location.origin}\n\n${code}\n`)}` }, t("Download")), copied),
+        el("a", { class: "button", download: "dokwizard-recovery-code.txt",
+          href: `data:text/plain;charset=utf-8,${encodeURIComponent(`DokWizard\n${location.origin}\n\n${code}\n`)}` }, t("Download")), copied),
       el("p", { class: "error-text" }, t("Without passphrase and recovery code nobody can open your encrypted projects again: not you, and not the people who run this server.")),
       el("label", {}, t("Type the last five characters of the code"),
         el("input", { name: "last", required: true, autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "8" })),

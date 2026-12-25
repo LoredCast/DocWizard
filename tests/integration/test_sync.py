@@ -145,7 +145,7 @@ async def test_new_deleted_and_renamed_files(client, app, dav):
     report = await run(client, pid)
     assert report["renamed"] == ["paper.md -> thesis.md"]
     assert (await doc_of(app, pid, "thesis.md"))["id"] == paper["id"]
-    # Renamed in DocWizard: sent as MOVE.
+    # Renamed in DokWizard: sent as MOVE.
     r = await client.request("PATCH", f"/api/documents/{paper['id']}", json={"path": "chapters/one.md"})
     assert r.status == 200
     report = await run(client, pid)

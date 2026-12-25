@@ -3,11 +3,11 @@
   <info>
     <title>Universität Wien – Philosophie (Leitfaden, Kurzbelege)</title>
     <title-short>Uni Wien Philosophie Kurzbelege</title-short>
-    <id>https://github.com/LoredCast/DocWizard/csl/uni-wien-philosophie</id>
-    <link href="https://github.com/LoredCast/DocWizard/csl/uni-wien-philosophie-kurzbelege" rel="self"/>
+    <id>https://github.com/LoredCast/DokWizard/csl/uni-wien-philosophie</id>
+    <link href="https://github.com/LoredCast/DokWizard/csl/uni-wien-philosophie-kurzbelege" rel="self"/>
     <link href="https://philosophie.univie.ac.at/" rel="documentation"/>
     <author>
-      <name>DocWizard</name>
+      <name>DokWizard</name>
     </author>
     <category citation-format="author-date"/>
     <category field="philosophy"/>

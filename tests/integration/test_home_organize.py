@@ -2,7 +2,7 @@
 
 import re
 
-from docwizard.projects import service as svc
+from dokwizard.projects import service as svc
 from tests.integration.test_collab import new_project
 from tests.integration.test_sharing import make_user
 

@@ -45,7 +45,7 @@ export function kindOf(path) {
 
 export const isText = (path) => /\.(md|markdown|tex|sty|cls|bib|json|ris|txt|csv|tsv|csl|ya?ml|typ|fountain)$/i.test(path);
 
-// A path as DocWizard stores it, or null for one it doesn't take (§11.3).
+// A path as DokWizard stores it, or null for one it doesn't take (§11.3).
 export function cleanPath(path) {
   const parts = path.normalize("NFC").trim().split("/").map((p) => p.trim()).filter(Boolean);
   if (!parts.length || parts.join("/").length > 200) return null;

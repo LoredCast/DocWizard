@@ -114,3 +114,15 @@ test("zip files: written ones are read back, and damage is noticed", async () =>
   bad[40] ^= 1;
   await assert.rejects(readZip(bad), /damaged/);
 });
+
+test("keys are still made with the label from before the renaming", async () => {
+  const material = new Uint8Array(32).fill(7);
+  const base = await crypto.subtle.importKey("raw", material, "HKDF", false, ["deriveKey"]);
+  const info = new TextEncoder().encode("docwizard/e2ee/1/recovery");
+  const old = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info }, base,
+    { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = new Uint8Array(12);
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, old, new Uint8Array([1, 2, 3]));
+  const opened = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, await c.deriveKey(material, "recovery"), sealed);
+  assert.deepEqual([...new Uint8Array(opened)], [1, 2, 3]);
+});

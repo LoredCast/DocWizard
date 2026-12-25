@@ -1,12 +1,12 @@
 # docker compose -f deploy/compose.yaml up -d   (ARCHITECTURE.md §18.1)
-# Before the first start: copy deploy/docwizard.example.toml to deploy/docwizard.toml and edit the URLs.
-# Pulls rolling main images from GHCR by default (set DOCWIZARD_TAG=nightly or add -f deploy/compose.nightly.yaml for the nightly channel, set DOCWIZARD_TAG for a pinned release, or pass --build).
+# Before the first start: copy deploy/dokwizard.example.toml to deploy/dokwizard.toml and edit the URLs.
+# Pulls rolling main images from GHCR by default (set DOKWIZARD_TAG=nightly or add -f deploy/compose.nightly.yaml for the nightly channel, set DOKWIZARD_TAG for a pinned release, or pass --build).
 # Listens on 127.0.0.1:8080 (app) and 127.0.0.1:8081 (publish/preview) over HTTP by default, for an
 # external reverse proxy that handles TLS and domains. Add -f deploy/compose.ssl.yaml to expose 80/443
 # with Caddy managing TLS directly.
 services:
   app:
-    image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-app:${DOCWIZARD_TAG:-main}
+    image: ${DOKWIZARD_REGISTRY:-${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}}/dokwizard-app:${DOKWIZARD_TAG:-${DOCWIZARD_TAG:-main}}
     build: { context: .., dockerfile: deploy/Dockerfile.app }
     restart: unless-stopped
     user: "10001:10001"
@@ -14,21 +14,21 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
-    mem_limit: ${DOCWIZARD_APP_MEMORY:-2g}
+    mem_limit: ${DOKWIZARD_APP_MEMORY:-${DOCWIZARD_APP_MEMORY:-2g}}
     tmpfs: ["/tmp"]
     volumes:
-      - data:/var/lib/docwizard
-      - publish:/var/lib/docwizard-publish
-      - jobs:/var/lib/docwizard-jobs
-      - render-cache:/var/lib/docwizard-cache
-      - run:/run/docwizard
-      - ./docwizard.toml:/etc/docwizard/docwizard.toml:ro
+      - data:/var/lib/dokwizard
+      - publish:/var/lib/dokwizard-publish
+      - jobs:/var/lib/dokwizard-jobs
+      - render-cache:/var/lib/dokwizard-cache
+      - run:/run/dokwizard
+      - ./dokwizard.toml:/etc/dokwizard/dokwizard.toml:ro
     environment:
-      DOCWIZARD_SERVER_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
+      DOKWIZARD_SERVER_TRUSTED_PROXIES: ${DOKWIZARD_TRUSTED_PROXIES:-${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}}
     depends_on: [worker]
 
   worker:
-    image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-worker:${DOCWIZARD_TAG:-main}
+    image: ${DOKWIZARD_REGISTRY:-${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}}/dokwizard-worker:${DOKWIZARD_TAG:-${DOCWIZARD_TAG:-main}}
     build: { context: .., dockerfile: deploy/Dockerfile.worker }
     restart: unless-stopped
     user: "0:0" # supervisor only; every job runs as its own user
@@ -41,11 +41,11 @@ services:
     mem_limit: 4g
     tmpfs: ["/tmp:size=512m"]
     volumes:
-      - jobs:/var/lib/docwizard-jobs
-      - render-cache:/var/lib/docwizard-cache:ro
+      - jobs:/var/lib/dokwizard-jobs
+      - render-cache:/var/lib/dokwizard-cache:ro
 
   proxy:
-    image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-proxy:${DOCWIZARD_TAG:-main}
+    image: ${DOKWIZARD_REGISTRY:-${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}}/dokwizard-proxy:${DOKWIZARD_TAG:-${DOCWIZARD_TAG:-main}}
     build: { context: .., dockerfile: deploy/Dockerfile.proxy }
     restart: unless-stopped
     read_only: true
@@ -56,15 +56,15 @@ services:
     mem_limit: 512m
     tmpfs: ["/tmp", "/config"]
     ports:
-      - "${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
-      - "${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
+      - "${DOKWIZARD_APP_LISTEN:-${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}}:8080"
+      - "${DOKWIZARD_PUBLISH_LISTEN:-${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}}:8081"
     environment:
       # Your outer proxies, whose X-Forwarded-For counts. Add their addresses if they aren't private,
       # e.g. "private_ranges 203.0.113.0/24"; otherwise everyone behind them shares one login limit.
-      DOCWIZARD_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
-      DOCWIZARD_PUBLIC_ROBOTS: ${DOCWIZARD_PUBLIC_ROBOTS:-all} # "noindex, nofollow" keeps public sites out of search engines
+      DOKWIZARD_TRUSTED_PROXIES: ${DOKWIZARD_TRUSTED_PROXIES:-${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}}
+      DOKWIZARD_PUBLIC_ROBOTS: ${DOKWIZARD_PUBLIC_ROBOTS:-${DOCWIZARD_PUBLIC_ROBOTS:-all}} # "noindex, nofollow" keeps public sites out of search engines
     volumes:
-      - run:/run/docwizard
+      - run:/run/dokwizard
       - publish:/srv/publish:ro
       - caddy:/data
 

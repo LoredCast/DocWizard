@@ -3,7 +3,7 @@
 import re
 import time
 
-from docwizard.auth.throttle import LoginThrottle
+from dokwizard.auth.throttle import LoginThrottle
 from tests.asgi_client import Client
 
 
@@ -185,7 +185,7 @@ async def test_anti_bot_check_on_register_and_forgot(app, cfg):
 
 
 async def test_migration_keeps_existing_addresses_confirmed(db):
-    from docwizard.auth import users
+    from dokwizard.auth import users
 
     uid = db.write_sync(lambda c: users.create(c, "old", None, email="old@example.org", email_verified=True))
     row = db.read_sync(lambda c: c.execute("SELECT email_verified_at FROM users WHERE id = ?", (uid,)).fetchone())
@@ -196,9 +196,9 @@ async def test_migration_keeps_existing_addresses_confirmed(db):
 
 
 def test_config_files_from_older_releases_still_load(tmp_path):
-    from docwizard import config
+    from dokwizard import config
 
-    path = tmp_path / "docwizard.toml"
+    path = tmp_path / "dokwizard.toml"
     path.write_text('[accounts]\nregistration = "open"\nscratch_projects = true\n')
     cfg = config.load(path, env={})
     assert cfg.accounts.registration == "open" and not hasattr(cfg.accounts, "scratch_projects")
@@ -302,7 +302,7 @@ async def test_sessions_end_however_much_they_are_used(app):
 
 
 async def test_admins_need_two_step_login_by_default(app, client):
-    from docwizard import config
+    from dokwizard import config
 
     assert config.load(None, env={}).accounts.require_totp_for_admins
     app.cfg.accounts.require_totp_for_admins = True

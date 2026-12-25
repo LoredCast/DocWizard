@@ -4,8 +4,8 @@ import json
 import re
 from urllib.parse import parse_qs
 
-from docwizard.api import grammar
-from docwizard.netpolicy import Policy, Response
+from dokwizard.api import grammar
+from dokwizard.netpolicy import Policy, Response
 from tests.integration.test_collab import new_project, open_editor
 
 LT_ANSWER = {
@@ -43,13 +43,13 @@ async def test_editor_is_told_what_this_server_offers(app, client, monkeypatch):
 
 
 async def test_harper_is_served_and_allowed(app, client):
-    from docwizard.asgi import WEB_DIR
+    from dokwizard.asgi import WEB_DIR
 
     snap_page = await client.get(f"/p/{await new_project(client)}/paper.md")
     csp = snap_page.header("content-security-policy")
     assert "'wasm-unsafe-eval'" in csp and "worker-src 'self'" in csp
     # A release's service worker doesn't precache Harper's 20 MB.
-    from docwizard.pages.offline import static_assets
+    from dokwizard.pages.offline import static_assets
 
     folder = WEB_DIR / "vendor" / "harper"
     made_folder = not folder.exists()

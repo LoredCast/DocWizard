@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from docwizard.citations import zotero
+from dokwizard.citations import zotero
 from tests.fakes.zotero import FakeZotero
 from tests.integration.test_collab import new_project
 

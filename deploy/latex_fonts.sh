@@ -32,5 +32,5 @@ mktexlsr
 updmap-sys
 # A job can't make this list itself (openin_any = p); the worker gives each LaTeX job a copy.
 luaotfload-tool --update --force
-mkdir -p /usr/share/docwizard-tex
-cp -r /var/lib/texmf/luatex-cache /usr/share/docwizard-tex/
+mkdir -p /usr/share/dokwizard-tex
+cp -r /var/lib/texmf/luatex-cache /usr/share/dokwizard-tex/

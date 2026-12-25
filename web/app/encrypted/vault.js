@@ -4,7 +4,7 @@
 import { api, t } from "../ui/dom.js";
 import * as c from "./crypto.js";
 
-const DB = "docwizard-vault";
+const DB = "docwizard-vault"; // the old name: renaming it would lose the drafts kept here
 const IDLE = 12 * 3600 * 1000;
 
 export const userId = () => document.querySelector('meta[name="dw-user"]')?.content ?? "";

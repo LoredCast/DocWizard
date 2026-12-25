@@ -2,7 +2,7 @@
 
 import datetime as dt
 
-from docwizard.projects import history
+from dokwizard.projects import history
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 
 

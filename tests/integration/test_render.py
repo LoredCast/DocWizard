@@ -1,6 +1,6 @@
 """Rendering through the real worker with pandoc (and Typst when installed) (§9, §20).
 
-Set DOCWIZARD_TEST_TOOLS_PATH to a directory with pandoc ≥ 3.9 and typst to
+Set DOKWIZARD_TEST_TOOLS_PATH to a directory with pandoc ≥ 3.9 and typst to
 run these against specific tool versions.
 """
 
@@ -26,7 +26,7 @@ def _pandoc_ok():
 
 
 def _path():
-    extra = os.environ.get("DOCWIZARD_TEST_TOOLS_PATH")
+    extra = os.environ.get("DOKWIZARD_TEST_TOOLS_PATH")
     return f"{extra}:{os.environ['PATH']}" if extra else os.environ["PATH"]
 
 
@@ -38,8 +38,8 @@ HAS_TYPST = shutil.which("typst", path=_path()) is not None
 async def rapp(cfg, monkeypatch):
     import tempfile
 
-    from docwizard.asgi import create_app
-    from docwizard.auth import passwords, users
+    from dokwizard.asgi import create_app
+    from dokwizard.auth import passwords, users
 
     monkeypatch.setenv("PATH", _path())
     cfg.render.spawn_worker = True
@@ -115,8 +115,8 @@ async def test_html_preview_on_preview_origin(rapp, rclient):
 
 
 async def test_html_preview_on_same_origin_is_sandboxed(cfg):
-    from docwizard.asgi import create_app
-    from docwizard.auth import passwords, users
+    from dokwizard.asgi import create_app
+    from dokwizard.auth import passwords, users
 
     cfg.render.spawn_worker = True
     cfg.server.public_url = "https://write.example.org"

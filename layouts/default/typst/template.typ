@@ -1,4 +1,4 @@
-// DocWizard layouts: PDF via Typst. Every setting comes from the layout's design (the dw
+// DokWizard layouts: PDF via Typst. Every setting comes from the layout's design (the dw
 // dictionary in design.typ, generated from layout.json), so layouts and the layout editor
 // don't need template code of their own. Based on pandoc's default Typst template (GPL-2.0-or-later).
 

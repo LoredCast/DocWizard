@@ -1,5 +1,5 @@
 -- zotero.lua: `bibliography: zotero:<name>` entries name a configured Zotero source
--- (ARCHITECTURE.md §9.4). DocWizard writes each source's CSL-JSON to
+-- (ARCHITECTURE.md §9.4). DokWizard writes each source's CSL-JSON to
 -- _zotero/<name>.json in the job before pandoc runs; this filter points the
 -- bibliography there. It runs before citeproc.
 

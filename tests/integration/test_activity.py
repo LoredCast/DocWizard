@@ -1,6 +1,6 @@
 """Project activity (§8.12): what is recorded, how edits are grouped, who sees it, and presence."""
 
-from docwizard import activity
+from dokwizard import activity
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 from tests.integration.test_sharing import make_user
 

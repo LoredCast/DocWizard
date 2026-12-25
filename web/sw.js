@@ -3,7 +3,7 @@
 // the two offline shells, and the caches of older versions are dropped.
 const MANIFEST = self.__MANIFEST__;
 // The version changes whenever a static file does, not only with the release.
-const CACHE = `docwizard-${MANIFEST.version}`;
+const CACHE = `dokwizard-${MANIFEST.version}`;
 const [HOME_SHELL, EDITOR_SHELL] = MANIFEST.shells;
 
 self.addEventListener("install", (event) => {
@@ -18,7 +18,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith("docwizard-") && name !== CACHE) await caches.delete(name);
+      if (/^do[ck]wizard-/.test(name) && name !== CACHE) await caches.delete(name);
     }
     await self.clients.claim();
   })());

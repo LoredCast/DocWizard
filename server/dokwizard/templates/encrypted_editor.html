@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Encrypted project") }} – DokWizard{% endblock %}
+{% block body_class %}page editor-page{% endblock %}
+{% block head %}
+<script type="importmap" nonce="{{ nonce }}">{"imports": {"codemirror": "{{ static }}/vendor/codemirror.js", "temml": "{{ static }}/vendor/temml/temml.mjs"}}</script>
+<link rel="modulepreload" href="{{ static }}/vendor/codemirror.js">
+<meta name="csp-nonce" content="{{ nonce }}">
+{% endblock %}
+{% block crumbs %}<a class="wordmark" href="/">DokWizard</a><span>/</span><a href="/e/{{ project }}" id="crumb-project">{{ _("Encrypted project") }}</a><span>/</span><span id="crumb-file">…</span>{% endblock %}
+{% block actions %}
+<span class="muted" id="peers"></span>
+<span class="status" id="save-state" role="status">{{ _("Opening…") }}</span>
+<button type="button" id="toggle-preview" aria-pressed="true">{{ _("Preview") }}</button>
+<details class="menu" id="file-actions">
+  <summary class="button">{{ _("Actions") }}</summary>
+  <div class="menu-body actions-list">
+    <button type="button" class="menu-item" data-do="pdf">{{ _("Download PDF") }}</button>
+    <button type="button" class="menu-item" data-do="docx">{{ _("Download Word file") }}</button>
+    <button type="button" class="menu-item" data-do="source">{{ _("Download the text") }}</button>
+    <button type="button" class="menu-item" data-do="versions">{{ _("Version history") }}</button>
+  </div>
+</details>
+{% endblock %}
+{% block main_class %}workspace{% endblock %}
+{% block content %}
+<div class="mode-switch" role="tablist" aria-label="{{ _('Editor view') }}">
+  <button type="button" role="tab" id="mode-edit" aria-selected="true">{{ _("Edit") }}</button>
+  <button type="button" role="tab" id="mode-preview" aria-selected="false">{{ _("Preview") }}</button>
+</div>
+<div class="split" id="split" data-project="{{ project }}" data-file="{{ file }}">
+  <section class="pane editor-pane" aria-label="{{ _('Editor') }}">
+    <p class="follow-banner" id="notice" role="status" hidden></p>
+    <div class="format-bar" id="format-bar" role="toolbar" aria-label="{{ _('Formatting') }}" hidden>
+      <button type="button" data-cmd="undo" aria-label="{{ _('Undo') }}" title="{{ _('Undo (Ctrl+Z)') }}">↶</button>
+      <button type="button" data-cmd="redo" aria-label="{{ _('Redo') }}" title="{{ _('Redo (Ctrl+Y)') }}">↷</button>
+      <button type="button" data-cmd="find" aria-label="{{ _('Find and replace') }}" title="{{ _('Find and replace (Ctrl+F)') }}"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5"/></svg></button>
+      <span class="format-sep" aria-hidden="true"></span>
+      <button type="button" data-cmd="bold" aria-label="{{ _('Bold') }}" title="{{ _('Bold (Ctrl+B)') }}"><strong>B</strong></button>
+      <button type="button" data-cmd="italic" aria-label="{{ _('Italic') }}" title="{{ _('Italic (Ctrl+I)') }}"><span class="fmt-italic">I</span></button>
+      <button type="button" data-cmd="code" aria-label="{{ _('Inline code') }}" title="{{ _('Inline code') }}"><code>&lt;/&gt;</code></button>
+      <span class="format-sep" aria-hidden="true"></span>
+      <button type="button" data-cmd="heading" aria-label="{{ _('Heading') }}" title="{{ _('Heading') }}">H</button>
+      <button type="button" data-cmd="quote" aria-label="{{ _('Blockquote') }}" title="{{ _('Blockquote') }}">&gt;</button>
+      <button type="button" data-cmd="bullet" aria-label="{{ _('Bullet list') }}" title="{{ _('Bullet list') }}">•</button>
+      <button type="button" data-cmd="ordered" aria-label="{{ _('Numbered list') }}" title="{{ _('Numbered list') }}">1.</button>
+      <button type="button" data-cmd="task" aria-label="{{ _('Task list') }}" title="{{ _('Task list') }}">[ ]</button>
+      <span class="format-sep" aria-hidden="true"></span>
+      <button type="button" data-cmd="link" aria-label="{{ _('Link') }}" title="{{ _('Link (select text, then Ctrl+K)') }}">{{ _("Link") }}</button>
+      <button type="button" data-cmd="footnote">{{ _("Footnote") }}</button>
+    </div>
+    <div id="editor"></div>
+  </section>
+  <section class="pane preview-pane" id="preview-pane" aria-label="{{ _('Preview') }}">
+    <div class="pane-head"><span id="preview-state" role="status">{{ _("Preview") }}</span></div>
+    <div class="preview-empty" id="preview-error" role="alert" hidden></div>
+  </section>
+</div>
+{% endblock %}
+{% block footer %}{% endblock %}
+{% block scripts %}<script type="module" src="{{ static }}/app/encrypted/editor.js"></script>{% endblock %}

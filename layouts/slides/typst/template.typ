@@ -1,4 +1,4 @@
-// DocWizard slides: PDF via Typst. slides.lua turns the document into #dw-slide(...)[...] calls;
+// DokWizard slides: PDF via Typst. slides.lua turns the document into #dw-slide(...)[...] calls;
 // this template draws them as 16:9 (or 4:3) pages, or, with the handout option, as A4 pages
 // with several slides and their notes (or lines for notes). Fonts and the accent colour come
 // from the layout's design (the dw dictionary), so the layout editor can change them.

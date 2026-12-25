@@ -4,8 +4,8 @@ import re
 
 import pytest
 
-from docwizard.projects import service as svc
-from docwizard.projects import starters
+from dokwizard.projects import service as svc
+from dokwizard.projects import starters
 
 from tests.integration.test_render import HAS_TYPST, _pandoc_ok, rapp, rclient, wait_job  # noqa: F401
 

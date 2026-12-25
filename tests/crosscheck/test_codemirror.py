@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from docwizard.collab.changeset import ChangeSet, u16len
+from dokwizard.collab.changeset import ChangeSet, u16len
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "web" / "vendor" / "codemirror.js"

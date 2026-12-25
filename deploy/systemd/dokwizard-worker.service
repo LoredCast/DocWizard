@@ -1,0 +1,38 @@
+# DokWizard render worker (ARCHITECTURE.md §9.2, §18.2).
+# It starts as root, keeps only the five capabilities it needs, and runs every job
+# as its own user from the pool (uid 20000 and up), with no network.
+[Unit]
+Description=DokWizard render worker
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/dokwizard
+Environment=DOKWIZARD_WORKER_SOCKET=/var/lib/dokwizard-jobs/sock/worker.sock
+Environment=DOKWIZARD_JOBS_DIR=/var/lib/dokwizard-jobs
+Environment=DOKWIZARD_CACHE_DIR=/var/lib/dokwizard-cache
+ExecStartPre=+/usr/bin/install -d -o root -g root -m 0755 /var/lib/dokwizard-jobs/sock
+ExecStart=/usr/bin/python3 -I /opt/dokwizard/worker/dokwizard_worker.py
+Restart=on-failure
+
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+ReadWritePaths=/var/lib/dokwizard-jobs
+ReadOnlyPaths=/var/lib/dokwizard-cache
+# LaTeX documents run Lua, which opens any file the job's user can read: hide the app's data and config.
+InaccessiblePaths=-/var/lib/dokwizard -/var/lib/dokwizard-publish -/etc/dokwizard
+LimitNPROC=512
+MemoryMax=4G
+
+[Install]
+WantedBy=multi-user.target

@@ -3,8 +3,8 @@
 import re
 import time
 
-from docwizard import notifications
-from docwizard.projects import service as svc
+from dokwizard import notifications
+from dokwizard.projects import service as svc
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_sharing import make_user
 
@@ -86,7 +86,7 @@ async def test_unread_notifications_are_mailed_once(client, app):
     assert await app.notifier.send_due() == 0
     assert await app.notifier.send_due(now=time.time() + 600) == 1
     assert len(sent) == 1 and sent[0]["To"] == "cora@example.org"
-    assert sent[0]["Subject"] == "2 new comments for you in DocWizard"
+    assert sent[0]["Subject"] == "2 new comments for you in DokWizard"
     body = sent[0].get_content()
     assert "Jane Doe mentioned you in paper.md" in body and "the conclusion" in body and "#comment-" in body
     # Nothing is mailed twice, and Dora, who turned mail off, gets none.
@@ -159,7 +159,7 @@ async def test_suggestions_are_accepted_or_rejected(client, app):
     r = await cora.post(f"/api/documents/{doc}/comments", json={
         "suggestion": "Begin", "from": pos, "to": pos + 5, "version": room.version})
     second = r.json()["id"]
-    from docwizard.collab.changeset import ChangeSet, u16len
+    from dokwizard.collab.changeset import ChangeSet, u16len
     from tests.integration.test_collab import insert_at_end  # noqa: F401
 
     n = u16len(text)

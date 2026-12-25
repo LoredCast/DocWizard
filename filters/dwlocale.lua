@@ -1,5 +1,5 @@
 --[[
-dwlocale.lua: DocWizard's document languages (ARCHITECTURE.md §9.8), shared by lang.lua,
+dwlocale.lua: DokWizard's document languages (ARCHITECTURE.md §9.8), shared by lang.lua,
 quotes.lua and crossref.lua. The data lives in locales.json next to this file.
 
   local L = require "dwlocale"
@@ -64,7 +64,7 @@ local function merge(into, from)
 end
 
 -- The entry for a tag: the fallback language, then the base language, then the tag itself.
--- `known` says whether DocWizard has terms for the language; `quotes` whether it knows its marks.
+-- `known` says whether DokWizard has terms for the language; `quotes` whether it knows its marks.
 function M.resolve(tag)
   tag = M.normalize(tag) or data.fallback
   local base = tag:match("^(%a+)")

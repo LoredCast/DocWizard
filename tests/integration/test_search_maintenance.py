@@ -3,8 +3,8 @@
 import os
 import time
 
-from docwizard.projects import files
-from docwizard.search import fts_query, highlight
+from dokwizard.projects import files
+from dokwizard.search import fts_query, highlight
 from tests.integration.test_collab import new_project
 from tests.integration.test_sharing import make_user
 
