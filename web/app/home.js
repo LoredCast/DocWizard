@@ -1,6 +1,6 @@
 // Organizing the home page (ARCHITECTURE.md §6.2): the filter bar filters and sorts the projects
-// and recent documents as people type, with the same rules as the server (pages/projects.py), and
-// keeps them in the address; Organize sets a project's tags and archives it, for this person only.
+// as people type, with the same rules as the server (pages/projects.py), and
+// keeps them in the address; Settings sets a project's tags and archives it, for this person only.
 import { $, $$, api, t, toast } from "./ui/dom.js";
 
 const form = $("#home-filter");
@@ -32,14 +32,14 @@ function project(row) {
 }
 
 // The same rules as project_matches() on the server, with accents ignored as well.
-export function matches(p, f, extra = "") {
+export function matches(p, f) {
   if (p.archived !== f.archived) return false;
   if (f.tag && !p.tags.some((tag) => fold(tag) === fold(f.tag))) return false;
   if (f.layout && p.layout !== f.layout) return false;
   if (f.shared && !p.shared) return false;
   const words = fold(f.q).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = fold([p.name, ...p.tags, p.layoutName, p.owner, extra].join(" "));
+  const hay = fold([p.name, ...p.tags, p.layoutName, p.owner].join(" "));
   return words.every((w) => hay.includes(w));
 }
 
@@ -81,17 +81,6 @@ function apply({ push = true } = {}) {
     ? t("No archived projects.") : t("No projects match.")} `;
   $("#projects-heading").textContent = f.archived ? t("Archived projects") : t("Projects");
 
-  const recent = $$("#recent-table tbody tr");
-  let shownRecent = 0;
-  for (const row of recent) {
-    const p = byId.get(row.dataset.project);
-    row.hidden = !p || !matches(p, f, row.dataset.path);
-    if (!row.hidden) shownRecent += 1;
-  }
-  if ($("#recent-wrap")) {
-    $("#recent-wrap").hidden = shownRecent === 0;
-    $("#recent-none").hidden = shownRecent > 0;
-  }
   const active = Boolean(f.q || f.tag || f.layout || f.shared || f.archived);
   for (const b of $$("button[data-clear-filter]", form)) b.hidden = !active;
 
@@ -162,7 +151,7 @@ function refreshChoices() {
   }
 }
 
-// -- Organize: tags and archive --------------------------------------------
+// -- Settings: tags and archive --------------------------------------------
 const dialog = $("#organize-dialog");
 const tagsInput = $("#organize-tags");
 const picks = $("#organize-picks");
@@ -199,7 +188,7 @@ function showPicks() {
 function openOrganize(row) {
   organizing = row;
   const p = project(row);
-  $("#organize-title").textContent = t("Organize {name}", { name: p.name });
+  $("#organize-title").textContent = t("Settings for {name}", { name: p.name });
   const f = $("#organize-form");
   f.action = `/p/${row.dataset.project}`;
   tagsInput.value = p.tags.join(", ");
@@ -207,6 +196,16 @@ function openOrganize(row) {
   showPicks();
   dialog.showModal();
 }
+
+// "Show all" opens the rest of the recent documents in place; without JavaScript it is a link.
+$("#recent-all")?.addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  const rest = $$("#recent-table tbody tr[hidden]");
+  for (const row of rest) row.hidden = false;
+  event.currentTarget.remove();
+  rest[0]?.querySelector("a")?.focus({ preventScroll: true });
+});
 
 if (form && projectsTable) {
   for (const node of $$("[data-no-js], [data-no-js-form]")) node.hidden = true;

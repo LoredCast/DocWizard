@@ -92,7 +92,7 @@ function infoNode(item, listed) {
   const where = document.createElement("div");
   where.className = "muted";
   where.textContent = listed ? sourceName(item.source)
-    : t("{source} · picking it adds this to the document's bibliography", { source: sourceName(item.source) });
+    : t("{source}: picking it adds this to the document's bibliography", { source: sourceName(item.source) });
   node.append(head, title, where);
   return node;
 }
@@ -161,7 +161,7 @@ export async function citationCompletions(context) {
   ];
   const options = scored.slice(0, 60).map(({ item, listed, group, s }) => ({
     label: item.id,
-    detail: listed ? item.label : `${item.label} · ${sourceName(item.source)}`,
+    detail: listed ? item.label : `${item.label} (${sourceName(item.source)})`,
     info: () => infoNode(item, listed),
     type: "text",
     section: sections[group],

@@ -14,7 +14,6 @@ import base64
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 
 from ..http.request import HTTPError, Request, bad_request
@@ -37,6 +36,9 @@ def installed() -> bool:
 
 
 def fonts(app) -> list[str]:
+    """The fonts the worker's Typst has: its built-in ones and those of the worker image. All of them,
+    whatever the layout names, so a document looks the same from both and rare characters find the
+    same stand-in. The browser keeps them after the first time."""
     from ..asgi import WEB_DIR
 
     folder = WEB_DIR / "vendor" / "browser-render" / "fonts"
@@ -79,6 +81,8 @@ def pandoc_options(args: list[str], layout_dir: str) -> dict:
             opts["filters"].append({"type": "citeproc"})
         elif a == "--toc":
             opts["table-of-contents"] = True
+        elif a == "--reference-doc":
+            opts["reference-doc"], i = path(nxt), i + 1
         elif a == "--template":
             opts["template"], i = path(nxt), i + 1
         elif a == "-o":
@@ -97,9 +101,10 @@ def _file_entry(data: bytes) -> dict:
 
 
 def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapshot, layout, options: dict,
-              inputs: list[str], layout_dir: Path, approved: bool) -> dict:
-    steps, _ = jobs.pandoc_steps(layout, layout_dir, "pdf-typst", inputs, options, approved)
-    if len(steps) != 2 or steps[0]["tool"] != "pandoc" or steps[1]["tool"] != "typst":
+              inputs: list[str], layout_dir: Path, approved: bool, target: str = "pdf-typst") -> dict:
+    steps, _ = jobs.pandoc_steps(layout, layout_dir, target, inputs, options, approved)
+    tools = ["pandoc", "typst"] if target == "pdf-typst" else ["pandoc"]
+    if [s["tool"] for s in steps] != tools:
         raise bad_request("This document can't be previewed in the browser.")
     L = str(layout_dir)
     pandoc = pandoc_options(steps[0]["args"], L)
@@ -143,15 +148,6 @@ def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapsh
         total += size
         assets[f"src/{path}"] = {"b64": base64.b64encode(blob.read_bytes()).decode("ascii")}
     files.update(assets)
-    # Fonts the layout names, from the browser renderer's set; the first serif family as a fallback.
-    text = " ".join(e["text"] for k, e in files.items() if k.startswith(f"{LAYOUT_ROOT}/") and "text" in e)
-    available = fonts(app)
-    families = sorted({re.split(r"[-.]", f)[0] for f in available})
-    used = [fam for fam in families if re.search(rf"\b{re.escape(fam)}\b", text, re.I)
-            or re.search(rf"\b{re.escape(re.sub(r'(?<!^)([A-Z])', r' \1', fam))}\b", text)]
-    for fallback in ("Tinos", "NotoSerif"):
-        if fallback in families and fallback not in used:
-            used.append(fallback)
     layout_fonts = [k for k in files if k.startswith(f"{LAYOUT_ROOT}/fonts/") and k.lower().endswith((".ttf", ".otf"))]
     digest = hashlib.sha256(json.dumps({"layout": layout.content_sha256, "options": options, "inputs": inputs,
                                         "lang": project.get("lang"), "kit": KIT_VERSION}, sort_keys=True).encode())
@@ -161,12 +157,11 @@ def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapsh
         "project": project["id"],
         "doc": doc_path,
         "inputs": inputs,
-        "pandoc": {**pandoc, "output-file": "src/.docwizard.typ",
+        "pandoc": {**pandoc, "output-file": "src/.docwizard.typ" if target == "pdf-typst" else "out.docx",
                    "input-files": [f"src/{p}" for p in pandoc["input-files"]],
                    "resource-path": [("src" if p == "." else p) for p in pandoc.get("resource-path", ["."])]},
         "typst": {"main": "src/.docwizard.typ",
-                  "fonts": [f"{app.static_prefix}/vendor/browser-render/fonts/{f}" for f in available
-                            if re.split(r"[-.]", f)[0] in used],
+                  "fonts": [f"{app.static_prefix}/vendor/browser-render/fonts/{f}" for f in fonts(app)],
                   "layoutFonts": layout_fonts},
         "files": files,
         "skipped": skipped,

@@ -22,7 +22,7 @@ export function characterCompletion(names) {
 }
 
 // The outline: a dialog listing headings (and scenes in a screenplay); choosing one goes there.
-export function openOutline(view, outline, { script = false } = {}) {
+export function openOutline(view, outline, { script = false, latex = false } = {}) {
   const dialog = el("dialog", { "aria-labelledby": "outline-title", class: "outline-dialog" });
   const go = (line) => {
     const pos = view.state.doc.line(Math.min(line, view.state.doc.lines)).from;
@@ -45,6 +45,7 @@ export function openOutline(view, outline, { script = false } = {}) {
     el("h2", { id: "outline-title" }, t("Outline")),
     items.length ? el("ol", { class: "outline-list" }, ...items)
       : el("p", { class: "muted" }, script ? t("No scenes yet. A scene starts with a line like INT. KITCHEN - DAY.")
+        : latex ? t("No headings yet. A heading is a line such as \\section{Title}.")
         : t("No headings yet. Lines that start with # are headings.")),
     el("div", { class: "buttons" }, el("button", { type: "button", onclick: () => dialog.close() }, t("Close"))));
   dialog.addEventListener("close", () => dialog.remove());

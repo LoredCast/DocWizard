@@ -8,7 +8,7 @@
 // attached to it in your Zotero library. Everything is read in the browser.
 import { EditorSelection } from "codemirror";
 import { loadPdfJs } from "../preview/pdf.js";
-import { $, api, el, t, toast } from "../ui/dom.js";
+import { $, api, el, spaced, t, toast } from "../ui/dom.js";
 import { citationAt, citedKeys, documentLang, formatLocator, normalizeText, pageLabel, pageOffset, setLocator } from "./cite-tools.js";
 import { excerpt, locatorPage, pageIndexFor, quotations, quoteMarkup, verifyQuote } from "./source-check.js";
 
@@ -308,7 +308,7 @@ export class QuoteCheck {
       counts.verified === 1 ? t("1 verified") : t("{n} verified", { n: counts.verified }),
       counts.problems === 1 ? t("1 to look at") : t("{n} to look at", { n: counts.problems }),
       counts.unchecked ? (counts.unchecked === 1 ? t("1 without a PDF") : t("{n} without a PDF", { n: counts.unchecked })) : null,
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(", ");
   }
 }
 
@@ -416,7 +416,7 @@ export class SourceReader {
     this.scale = scale;
     this.pages.replaceChildren(...boxes);
     boxes[start - 1]?.scrollIntoView({ block: "start" });
-    this.info.textContent = `${source.where} · ${t("{n} pages", { n: doc.numPages })}`;
+    this.info.replaceChildren(...spaced(source.where, t("{n} pages", { n: doc.numPages })));
   }
 
   async draw(box) {

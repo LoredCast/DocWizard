@@ -1,5 +1,6 @@
 // Word counts and outline off the main thread (ARCHITECTURE.md §6.6).
 import { normseiten } from "../editor/manuscript.js";
+import { analyseLatex } from "../editor/latex-parse.js";
 // Body words exclude front matter, code, raw blocks, HTML comments, citation keys and math;
 // footnotes are counted separately. For screenplays it also lists scenes and characters and
 // estimates the page count, following the rules of filters/screenplay.lua.
@@ -129,8 +130,8 @@ export function analyse(text, script = false) {
 // Only inside the worker: the editor imports these functions too (editor/manuscript.js).
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {
   self.onmessage = (event) => {
-    const { id, text, script, normseite } = event.data;
-    const result = analyse(text, script);
+    const { id, text, script, normseite, latex } = event.data;
+    const result = latex ? analyseLatex(text) : analyse(text, script);
     // Layouts on the Normseite (30 lines of 60 characters) also count those pages (editor/studio.js).
     if (normseite) result.normseiten = normseiten(text);
     self.postMessage({ id, ...result });

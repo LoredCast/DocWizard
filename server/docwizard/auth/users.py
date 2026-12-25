@@ -87,8 +87,9 @@ def create(conn: sqlite3.Connection, username: str, password_hash: str | None, *
     if get_by_username(conn, username) is not None:
         raise ValueError("This username is taken.")
     return conn.execute(
-        "INSERT INTO users(username, email, display_name, password_hash, instance_role, email_verified_at)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
+        # Never the number of a deleted account (migration 0021).
+        "INSERT INTO users(id, username, email, display_name, password_hash, instance_role, email_verified_at)"
+        " VALUES ((SELECT id + 1 FROM last_user_id), ?, ?, ?, ?, ?, ?)",
         (username, email, display_name or username, password_hash, role,
          time.time() if email and email_verified else None),
     ).lastrowid

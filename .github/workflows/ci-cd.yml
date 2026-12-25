@@ -117,7 +117,7 @@ jobs:
         env:
           E2E_SCREENSHOTS: ${{ runner.temp }}/e2e-screenshots
           PYTHON: python
-        run: node --test tests/e2e/*.test.mjs
+        run: node --test tests/unit/*.test.mjs tests/e2e/*.test.mjs
 
       - name: Keep the screenshots
         if: always()
@@ -210,6 +210,14 @@ jobs:
           build-args: RELEASE=${{ steps.release.outputs.release }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Build LaTeX documents in the worker image
+        # Before the shared tags move: under production's limits, which the other tests don't have.
+        if: matrix.service == 'worker' && github.event_name != 'pull_request'
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add CHOWN --cap-add FOWNER \
+            --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \
+            -v "$PWD/tests/container:/check:ro" "${{ steps.release.outputs.image }}" python3 -I /check/check_latex.py
 
   tags:
     # Moves the shared tags to this commit's images together, once every image is pushed. When each

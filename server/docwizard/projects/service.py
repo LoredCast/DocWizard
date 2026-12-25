@@ -406,9 +406,12 @@ def user_storage_bytes(conn: sqlite3.Connection, user_id: int) -> int:
         "   FROM documents d JOIN projects p ON p.id = d.project_id WHERE p.owner_id = :u),"
         " (SELECT COALESCE(SUM(length(CAST(s.text AS BLOB))), 0) FROM doc_snapshots s"
         "   JOIN documents d ON d.id = s.doc_id JOIN projects p ON p.id = d.project_id"
-        "   WHERE p.owner_id = :u AND s.label IS NOT NULL)",
+        "   WHERE p.owner_id = :u AND s.label IS NOT NULL),"
+        # Encrypted projects (§15.1), counted as the ciphertext they are.
+        " (SELECT COALESCE(SUM(f.size), 0) FROM encrypted_files f JOIN encrypted_projects e ON e.id = f.project_id"
+        "   WHERE e.owner_id = :u)",
         {"u": user_id}).fetchone()
-    return int(row[0] + row[1] + row[2])
+    return int(sum(row))
 
 
 def total_storage_bytes(conn: sqlite3.Connection) -> int:
@@ -418,8 +421,9 @@ def total_storage_bytes(conn: sqlite3.Connection) -> int:
         " (SELECT COALESCE(SUM(COALESCE(json_extract(d.materialized_stat, '$[2]'),"
         "   (SELECT length(CAST(s.text AS BLOB)) FROM doc_snapshots s WHERE s.doc_id = d.id"
         "    ORDER BY s.version DESC, s.id DESC LIMIT 1), 0)), 0) FROM documents d),"
-        " (SELECT COALESCE(SUM(length(CAST(text AS BLOB))), 0) FROM doc_snapshots WHERE label IS NOT NULL)").fetchone()
-    return int(row[0] + row[1] + row[2])
+        " (SELECT COALESCE(SUM(length(CAST(text AS BLOB))), 0) FROM doc_snapshots WHERE label IS NOT NULL),"
+        " (SELECT COALESCE(SUM(size), 0) FROM encrypted_files)").fetchone()
+    return int(sum(row))
 
 
 def project_owner(conn: sqlite3.Connection, project_id: str) -> int | None:

@@ -89,7 +89,7 @@ async def test_filter_and_sort_without_javascript(app, client):
 async def test_organize_from_forms(app, client):
     pid = await new_project(client, "Paper")
     page = await client.get(f"/p/{pid}")
-    assert "Your home page" in page.text
+    assert "Personal settings" in page.text
     csrf = re.search(r'name="_csrf" value="([^"]+)"', page.text).group(1)
     r = await client.post(f"/p/{pid}", form={"_csrf": csrf, "action": "organize", "tags": "a, b"})
     assert r.status == 303
@@ -99,3 +99,32 @@ async def test_organize_from_forms(app, client):
     assert state["tags"] == ["a", "b"] and state["archived"]
     page = await client.get(f"/p/{pid}")
     assert "Restore to home page" in page.text
+
+
+async def test_recent_is_short_and_leaves_archived_projects_out(app, client):
+    pid = await new_project(client, "Novel")
+    other = await new_project(client, "Old")
+    for n in range(9):
+        path = f"chapter-{n}.md"
+        r = await client.post(f"/api/projects/{pid}/documents", json={"path": path, "text": "x"})
+        assert r.status == 201, r.text
+        assert (await client.get(f"/p/{pid}/{path}")).status == 200
+    assert (await client.get(f"/p/{other}/paper.md")).status == 200
+
+    def recent(text):
+        table = text.split('id="recent-table"', 1)[1].split("</table>", 1)[0]
+        return [("hidden>" in row.split("<td", 1)[0], row) for row in table.split("<tr ")[1:]]
+
+    page = (await client.get("/?sort=-updated")).text
+    assert [hidden for hidden, _ in recent(page)] == [False] * 6 + [True] * 4
+    assert 'href="/?sort=-updated&amp;recent=all"' in page
+    # The project, the time and the size also stand under the name, for phones.
+    sub = next(row for _, row in recent(page) if "chapter-" in row).split('class="row-sub"', 1)[1].split("</td>", 1)[0]
+    assert "<span>Novel</span>" in sub and "·" not in sub
+    everything = (await client.get("/?recent=all")).text
+    assert not any(hidden for hidden, _ in recent(everything)) and 'id="recent-all"' not in everything
+    # The filter is about projects; recent documents stay.
+    assert len(recent((await client.get("/?q=nothing-like-this")).text)) == 10
+
+    await client.request("PUT", f"/api/projects/{other}/home", json={"archived": True})
+    assert len(recent((await client.get("/")).text)) == 9

@@ -11,7 +11,7 @@ import { LocalRenderer } from "../preview/local.js";
 import { openTimeline } from "./timeline.js";
 import { openAssist } from "./assist.js";
 import { getCitations, getDoc, getDocByUrl, prune, putCitations, putLayout } from "../store/idb.js";
-import { $, api, confirmDialog, el, t, toast, wireCommon } from "../ui/dom.js";
+import { $, api, confirmDialog, el, spaced, t, toast, wireCommon } from "../ui/dom.js";
 import { AnchorLoader, anchorsField, conflictGutter } from "./anchors.js";
 import { setCiteHooks, setLibrary } from "./citations.js";
 import {
@@ -35,7 +35,7 @@ import { documentLanguage } from "../workers/grammar-text.js";
 import { ReferencesPanel } from "./references.js";
 import { SelectionBubble, reviewFrontMatter } from "./review.js";
 import { characterCompletion, openOutline } from "./script.js";
-import { access, accessExtensions, baseExtensions } from "./setup.js";
+import { access, accessExtensions, baseExtensions, escapeTyped, latexCode } from "./setup.js";
 import { setSuggestMode, suggestField, suggestMode } from "./suggest-mode.js";
 import { TitleCardEditor, refreshCard } from "./title-card.js";
 import { frontMatter } from "./cite-tools.js";
@@ -44,6 +44,13 @@ import { addColumn, addRow, cycleAlign, deleteColumn, deleteRow, deleteTable, ta
 import { setWriterMode, writerField, writerMode } from "./writer-mode.js";
 import { livePreview } from "./live-preview.js";
 import { editingTable, focusEditor as focusTableOrEditor, showTableSource, tableView } from "./table-view.js";
+import { LatexProject } from "./latex-project.js";
+import { LatexProblems } from "./latex-problems.js";
+import { HEADINGS, LatexTools } from "./latex-tools.js";
+import { activeLatex, toggleEnv, toggleList, toggleStyle } from "./latex-commands.js";
+import { setLatexHooks } from "./latex-complete.js";
+import { babelLanguage, envsAt, inMath, parsed } from "./latex-parse.js";
+import { emptyStart, latexVisual, mathPreview, refreshLatex } from "./latex-visual.js";
 import { SlideTools } from "./slides.js";
 import { Corkboard, DailyTarget, TableRead, openBreakdown, setHighlight, studioExtension } from "./studio.js";
 
@@ -64,7 +71,7 @@ if (!snap) {
   }
   snap = { ...offlineRecord.meta, text: offlineRecord.baseText, version: offlineRecord.syncedVersion,
            clientID: offlineRecord.clientID };
-  document.title = `${snap.doc.path} · ${snap.project.name} · DocWizard`;
+  document.title = `${snap.doc.path} – ${snap.project.name} – DocWizard`;
   $("#crumb-project").textContent = snap.project.name;
   $("#crumb-project").href = `/p/${snap.project.id}`;
   $("#crumb-doc .crumb-name").textContent = snap.doc.path;
@@ -77,6 +84,7 @@ const projectId = snap.project.id;
 const kind = snap.doc.kind;
 const readOnly = !snap.can.edit;
 const isMarkdown = kind === "markdown";
+const isLatex = kind === "latex";
 // The review view (§14.1): the text as it reads, read-only, for commenting and suggesting.
 const review = Boolean(snap.review) && isMarkdown;
 // Screenplay layouts: scenes in the outline, character names to complete, a page estimate.
@@ -126,7 +134,7 @@ const suggest = canSuggest ? suggestMode({
 
 // Grammar and spelling (§6.8): only while writing Markdown, and not on a metered connection
 // (Harper is a 20 MB download the first time).
-const grammar = isMarkdown && !readOnly && !review && !navigator.connection?.saveData
+const grammar = (isMarkdown || isLatex) && !readOnly && !review && !navigator.connection?.saveData
   && snap.grammar && snap.grammar.choice !== "off" && (snap.grammar.harper || snap.grammar.languagetool)
   ? new GrammarChecker({
     grammar: snap.grammar,
@@ -134,6 +142,7 @@ const grammar = isMarkdown && !readOnly && !review && !navigator.connection?.sav
     projectId: snap.project.id,
     account: Boolean(snap.user && !snap.user.guest),
     canProject: Boolean(snap.can?.edit),
+    latex: isLatex,
     onError: (message, { keepGoing = false } = {}) => toast(
       keepGoing ? message : t("Grammar checking stopped: {message}", { message }), { error: keepGoing }),
   })
@@ -204,12 +213,38 @@ const figureField = isMarkdown ? figures({ projectId: offlineRecord ? null : pro
 
 // Plain text editing ("Raw"): the Markdown as it is, in a monospaced font, without the live preview,
 // the title card, figures or tables. The choice is kept per browser, like "Show Markdown marks".
-const rawKey = "dw.raw";
+const rawKey = isLatex ? "dw.latexCode" : "dw.raw";
 const rendering = new Compartment();
-let raw = isMarkdown && !review && stored(rawKey, "off") === "on";
-const richExtensions = isMarkdown ? [
+// LaTeX: "Code" switches the visual view (latex-visual.js) off; class and style files only have code.
+const latexIsText = isLatex && /\.tex$/i.test(snap.doc.path);
+let raw = (isMarkdown && !review && stored(rawKey, "off") === "on") || (isLatex && (!latexIsText || stored(rawKey, "off") === "on"));
+const docUrlOf = (path) => `/p/${projectId}/${path.split("/").map(encodeURIComponent).join("/")}`;
+const latexProject = isLatex ? new LatexProject({ projectId, docId, path: snap.doc.path, offline: Boolean(offlineRecord),
+                                                  onChange: () => { view.dispatch({ effects: refreshLatex.of(null) }); problems?.check(); } }) : null;
+const latexContext = { project: latexProject, projectId: offlineRecord ? null : projectId, docUrl: docUrlOf,
+                       locked: (state) => state.readOnly || Boolean(state.field(suggestField, false)?.on) };
+const packageElsewhere = (names, path) => toast(t("This needs \\usepackage{{names}} in {path}.", { names: names.join(", "), path }));
+let latexTools = null; // the LaTeX insert popovers, created below
+let problems = null; // the LaTeX problems list, created below
+const richExtensions = isLatex ? [latexVisual(latexContext), readOnly ? [] : escapeTyped] : isMarkdown ? [
   livePreview({ reading: review }), titleCard ? titleCard.extension() : [], figureField ?? [], tableView({ reading: review, locked: (state) => Boolean(state.field(suggestField, false)?.on) }),
 ] : [];
+
+const plainExtensions = isLatex ? latexCode : [];
+if (isLatex) {
+  const host = el("div", { class: "latex-problems", id: "latex-problems", role: "region", "aria-label": t("Problems"), hidden: true });
+  $("#editor").after(host);
+  problems = new LatexProblems({
+    path: snap.doc.path, project: latexProject, elsewhere: packageElsewhere, host,
+    onJump: (x, line) => {
+      if (x.file) {
+        const other = snap.files?.find((f) => f.path.split("/").pop() === x.file);
+        if (other) location.href = `${docUrlOf(other.path)}${x.line ? `#L${x.line}` : ""}`;
+      } else if (line) jumpToLine(line, x.from === undefined ? 0 : Math.max(0, x.from - view.state.doc.line(line).from));
+    },
+    onCount: showProblemCount,
+  });
+}
 
 // The search panel in the app's colours (CodeMirror's own are light grey gradients).
 const searchTheme = EditorView.theme({
@@ -232,7 +267,8 @@ const session = new DocSession({
     base, searchPhrases, searchTheme, peersField, anchorsField, conflictGutter((id) => openConflicts(id)), markClicks,
     review ? reviewFrontMatter : [], richPaste ? richPaste.extension() : [], images ? images.extension() : [],
     flashField,
-    layoutFields ? fieldsExtension(layoutFields) : [], rendering.of(raw ? [] : richExtensions),
+    isLatex ? [mathPreview(latexContext), problems.extension(), latexIsText && !readOnly ? emptyStart(() => latexTools?.starters({ author: snap.user?.name ?? "", lang: snap.project.lang ?? "" })) : []] : [],
+    layoutFields ? fieldsExtension(layoutFields) : [], rendering.of(raw ? plainExtensions : richExtensions),
     isMarkdown ? writerField.init(() => !review && stored(marksKey, "on") === "off") : [],
     tools ? tools.extension({ writer: writerMode }) : [], isScript ? characterCompletion(() => characters) : [],
     grammar ? grammarExtension({ ignore: (m, w) => { grammar.ignore(m, w); checkGrammar(); },
@@ -254,6 +290,7 @@ const view = new EditorView({
   parent: $("#editor"),
   dispatchTransactions(trs, v) {
     v.update(trs);
+    if (trs.some((tr) => tr.docChanged)) problems?.soon();
     if (trs.some((tr) => tr.docChanged)) { docChanged(); sheet?.docChanged(); slideTools?.docChanged(); }
     if (trs.some((tr) => tr.selection || tr.docChanged)) {
       presenceSender.schedule();
@@ -299,9 +336,27 @@ if (isSheet) {
 // at the first line of text after the front matter (not on the title card). On touch screens the
 // text isn't focused, so the keyboard only comes up when someone taps into the text.
 const cursorKey = `dw.cursor.${docId}`;
+function latexStart(state) { // past \\begin{document} and \\maketitle
+  const p = parsed(state.doc);
+  if (!p.hasClass || !p.preambleEnd) return null;
+  const title = p.items.find((i) => i.type === "block" && i.cmd === "maketitle");
+  return { to: Math.min(state.doc.length, state.doc.lineAt(Math.max(p.preambleEnd, title?.to ?? 0)).to + 1) };
+}
 function firstBodyLine(state) {
-  const fm = isMarkdown ? frontMatter(state.sliceDoc(0, Math.min(state.doc.length, 20000))) : null;
+  const fm = isLatex ? latexStart(state) : isMarkdown ? frontMatter(state.sliceDoc(0, Math.min(state.doc.length, 20000))) : null;
   let line = state.doc.lineAt(fm ? Math.min(fm.to, state.doc.length) : 0);
+  if (isLatex) { // the first line of prose, else an empty line: not in a table, a figure or math, which would open as code
+    const p = parsed(state.doc);
+    let empty = -1;
+    for (let n = line.number; n <= state.doc.lines; n++) {
+      const { text, from, to } = state.doc.line(n);
+      if (p.endDocument && from >= p.endDocument.from) break;
+      if (envsAt(p, from).some((e) => !PROSE_ENVS.has(e.name)) || inMath(p, from)) continue;
+      if (/^\s*[^\s\\%{}]/.test(text)) return to;
+      if (empty < 0 && !text.trim()) empty = from;
+    }
+    if (empty >= 0) return empty;
+  }
   while (line.number < state.doc.lines && !line.text.trim()) line = state.doc.line(line.number + 1);
   return line.text.trim() ? line.from : (fm ? Math.min(fm.to, state.doc.length) : 0);
 }
@@ -310,7 +365,7 @@ function focusEditor() {
 }
 function placeCursor() {
   const saved = Number.parseInt(stored(cursorKey, ""), 10);
-  const fm = isMarkdown ? frontMatter(view.state.sliceDoc(0, Math.min(view.state.doc.length, 20000))) : null;
+  const fm = isLatex && !raw ? latexStart(view.state) : isMarkdown ? frontMatter(view.state.sliceDoc(0, Math.min(view.state.doc.length, 20000))) : null;
   const usable = Number.isInteger(saved) && saved >= (fm ? fm.to : 0) && saved <= view.state.doc.length;
   const pos = usable ? saved : firstBodyLine(view.state);
   view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: usable ? "center" : "nearest" }) });
@@ -331,10 +386,31 @@ if (tools) {
   tools.listen(view.dom);
 }
 
+if (isLatex) {
+  latexTools = new LatexTools({ view, host: $("#editor").closest(".pane"), readOnly: (state) => state.readOnly, project: latexProject,
+                                visual: () => !raw, images, elsewhere: packageElsewhere });
+  setLatexHooks({ project: latexProject, elsewhere: packageElsewhere, inserts: () => latexTools.inserts() });
+  if (images) {
+    images.onInserted = () => {
+      latexTools.packages(["graphicx"]);
+      const at = view.state.selection.main.head;
+      const env = parsed(view.state.doc).envs.find((e) => e.closed && e.from < at && at < e.to && e.name === "figure");
+      latexProject.refresh(true);
+      if (!env || raw) return;
+      // The figure draws once the cursor is out of its code; its caption is ready to type over.
+      view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, env.to + 1) } });
+      setTimeout(() => latexTools.figureInserted(env.from), 0);
+    };
+  }
+  view.dom.addEventListener("dw:latex-note", (e) => latexTools.note({ at: e.detail.at, anchor: e.target }));
+}
+
 // -- Formatting bar and mobile actions menu -------------------------------
 const formatBar = $("#format-bar");
 // Commands that open a popover return "popover", so the popover keeps the focus.
 const POPOVER = "popover";
+const HEADING_NAMES = new Map(HEADINGS);
+const PROSE_ENVS = new Set(["document", "abstract", "quote", "quotation", "itemize", "enumerate", "center"]);
 const FORMAT_CMDS = {
   undo, redo,
   bold: toggleBold, italic: toggleItalic, strike: toggleStrike, code: toggleCode,
@@ -364,6 +440,47 @@ const FORMAT_CMDS = {
   find: (v) => toggleFind(v),
 };
 
+// The same buttons for LaTeX, where they write LaTeX.
+if (isLatex) {
+  const popover = (run) => (v, btn) => { run(btn); return POPOVER; };
+  Object.assign(FORMAT_CMDS, {
+    bold: toggleStyle("textbf"), italic: toggleStyle("emph"), underline: toggleStyle("underline"), code: toggleStyle("texttt"),
+    heading: popover((btn) => latexTools.headings(btn)), quote: toggleEnv("quote"), bullet: toggleList("itemize"), ordered: toggleList("enumerate"),
+    link: popover((btn) => latexTools.link(btn)), image: popover((btn) => latexTools.figure(btn)), table: popover((btn) => latexTools.table(btn)),
+    insert: popover((btn) => latexTools.insertMenu(btn)), math: popover((btn) => latexTools.math(btn)), cite: popover((btn) => latexTools.cite(btn)),
+    ref: popover((btn) => latexTools.crossRef(btn)), problems: popover(() => problems.toggle()),
+  });
+  for (const cmd of ["strike", "task", "marks", "refs"]) delete FORMAT_CMDS[cmd];
+  if (formatBar) latexBar(formatBar);
+}
+function latexBar(bar) {
+  const button = (cmd, label, title, face) => el("button", { type: "button", "data-cmd": cmd, "aria-label": label, title }, face ?? label);
+  const at = (cmd) => bar.querySelector(`[data-cmd="${cmd}"]`);
+  at("strike").replaceWith(Object.assign(button("underline", t("Underline"), t("Underline (Ctrl+U)"), el("u", {}, "U")), { ariaPressed: "false" }));
+  at("task").remove();
+  at("marks").remove();
+  at("refs").replaceWith(button("problems", t("Problems"), t("What LaTeX or the check while typing found wrong")));
+  at("problems").hidden = true;
+  at("table").after(button("math", t("Math"), t("Fractions, matrices, Greek letters"), "∑"), button("cite", t("Citation"), t("Cite a source"), t("Cite")), button("ref", t("Reference"), t("Refer to a figure, table, equation or section"), t("Ref")));
+  const heading = at("heading");
+  heading.classList.add("latex-heading");
+  heading.removeAttribute("aria-pressed");
+  heading.setAttribute("aria-haspopup", "menu");
+  heading.title = t("Heading or normal text");
+  const code = at("raw");
+  code.textContent = t("Code");
+  code.setAttribute("aria-label", t("Edit the LaTeX code"));
+  code.title = t("Show the LaTeX code instead of the text as it reads");
+  code.hidden = !latexIsText;
+}
+function showProblemCount(errors, all) {
+  const btn = formatBar?.querySelector('[data-cmd="problems"]');
+  if (!btn) return;
+  btn.hidden = !all && $("#latex-problems").hidden;
+  btn.textContent = all === 1 ? t("1 problem") : t("{n} problems", { n: all });
+  btn.classList.toggle("danger-text", errors > 0);
+}
+
 // Find and replace (Ctrl+F) from a button too; the panel opens below the text.
 function toggleFind(v = view) {
   if (searchPanelOpen(v.state)) closeSearchPanel(v);
@@ -390,10 +507,10 @@ function setMarks(on) {
 
 // Plain text editing on or off: the rendering extensions come and go; the text stays as it is.
 function setRaw(on) {
-  if (!isMarkdown || review) return;
+  if (!(isMarkdown || latexIsText) || review) return;
   raw = on;
   store(rawKey, on ? "on" : "off");
-  view.dispatch({ effects: rendering.reconfigure(on ? [] : richExtensions) });
+  view.dispatch({ effects: rendering.reconfigure(on ? plainExtensions : richExtensions) });
   applyRaw();
   view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "center" }) });
 }
@@ -407,7 +524,7 @@ $("#toggle-raw")?.addEventListener("click", () => setRaw(!raw));
 for (const type of ["focusin", "focusout"]) $("#editor").addEventListener(type, () => setTimeout(() => updateFormatBar(), 0));
 
 if (formatBar) {
-  formatBar.hidden = readOnly || !isMarkdown || review;
+  formatBar.hidden = readOnly || !(isMarkdown || isLatex) || review;
   for (const bar of [formatBar, tableBar]) {
     bar?.addEventListener("mousedown", (event) => {
       if (event.target.closest("[data-cmd], [data-table]")) event.preventDefault();
@@ -415,7 +532,7 @@ if (formatBar) {
   }
   formatBar.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-cmd]");
-    if (!btn || readOnly || !isMarkdown || review) return;
+    if (!btn || readOnly || !(isMarkdown || isLatex) || review) return;
     const cmd = FORMAT_CMDS[btn.dataset.cmd];
     if (cmd) {
       if (cmd(view, btn) !== POPOVER) focusTableOrEditor(view);
@@ -442,18 +559,26 @@ function updateFormatBar() {
   const marks = formatBar.querySelector('[data-cmd="marks"]');
   marks?.setAttribute("aria-pressed", String(!writerMode(view.state)));
   if (marks) marks.hidden = raw; // in plain text every mark shows anyway
-  const active = activeFormatting(view.state);
+  const active = isLatex ? activeLatex(view.state) : activeFormatting(view.state);
   for (const btn of formatBar.querySelectorAll("[data-cmd]")) {
     const cmd = btn.dataset.cmd;
     if (cmd in active) {
       const on = Boolean(active[cmd]);
       if (btn.hasAttribute("aria-pressed")) btn.setAttribute("aria-pressed", String(on));
-      if (cmd === "heading") btn.textContent = active.heading ? `H${active.heading}` : "H";
+      if (cmd === "heading" && isLatex) btn.textContent = `${t(HEADING_NAMES.get(active.heading) ?? "Normal text")} ▾`;
+      else if (cmd === "heading") btn.textContent = active.heading ? `H${active.heading}` : "H";
     }
   }
 }
 updateFormatBar();
 applyRaw();
+if (isLatex) {
+  problems.attach(view);
+  // The message in the status bar opens the list it comes from.
+  $("#diagnostic").addEventListener("click", () => { if ($("#diagnostic").textContent) problems.toggle(true); });
+  latexProject.refresh();
+  window.addEventListener("focus", () => latexProject.refresh());
+}
 
 const editorMore = $("#editor-more");
 const moreBtn = $("#more-actions");
@@ -519,7 +644,7 @@ function showStatus({ state, waiting }) {
     saved: t("Saved"),
     saving: t("Saving…"),
     reconnecting: t("Reconnecting…"),
-    offline: waiting ? (waiting === 1 ? t("Offline · 1 change waiting") : t("Offline · {n} changes waiting", { n: waiting })) : t("Offline"),
+    offline: waiting ? (waiting === 1 ? t("Offline, 1 change waiting") : t("Offline, {n} changes waiting", { n: waiting })) : t("Offline"),
   }[state];
   $("#save-state").textContent = label;
   const menuStatus = $("#menu-save-state");
@@ -605,7 +730,7 @@ stats.onmessage = (event) => {
   outline = event.data.outline;
   const locale = document.documentElement.lang || undefined;
   const n = event.data.words.toLocaleString(locale);
-  const notes = event.data.notes && isMarkdown ? t(" · {n} in notes", { n: event.data.notes.toLocaleString(locale) }) : "";
+  const notes = event.data.notes && (isMarkdown || isLatex) ? t(", {n} in notes", { n: event.data.notes.toLocaleString(locale) }) : "";
   $("#word-count").textContent = t("{n} words", { n }) + notes;
   studio?.update({ words: event.data.words, ...(normseite ? { normseiten: event.data.normseiten ?? 0 } : {}),
                    ...(event.data.script ? { pages: event.data.script.pages } : {}) });
@@ -616,14 +741,14 @@ stats.onmessage = (event) => {
     const pages = sp.pages.toLocaleString(locale, { maximumFractionDigits: 1 });
     const minutes = Math.max(1, Math.round(sp.pages));
     $("#script-stats").textContent = !sp.pages ? ""
-      : sp.pages === 1 ? t("about 1 page · 1 min") : t("about {pages} pages · {minutes} min", { pages, minutes });
+      : sp.pages === 1 ? t("about 1 page, 1 min") : t("about {pages} pages, {minutes} min", { pages, minutes });
     $("#script-stats").title = t("{n} scenes. Estimated at 55 lines a page; the PDF has the exact count.",
                                  { n: sp.scenes });
   }
 };
 function countWords() {
   statsId += 1;
-  stats.postMessage({ id: statsId, text: view.state.doc.toString(), script: isScript, normseite });
+  stats.postMessage({ id: statsId, text: view.state.doc.toString(), script: isScript, normseite, latex: isLatex });
 }
 countWords();
 
@@ -632,7 +757,7 @@ async function checkGrammar() {
   if (!grammar) return;
   const doc = view.state.doc;
   const text = doc.toString();
-  const matches = await grammar.check(text, documentLanguage(text, snap.project.lang));
+  const matches = await grammar.check(text, isLatex ? babelLanguage(text) || snap.project.lang || "" : documentLanguage(text, snap.project.lang));
   // A check that an edit overtook is dropped; the edit schedules a new one.
   if (matches && view.state.doc === doc) showMatches(view, matches);
 }
@@ -650,7 +775,7 @@ function docChanged() {
 }
 
 function showOutline() {
-  openOutline(view, outline, { script: isScript });
+  openOutline(view, outline, { script: isScript, latex: isLatex });
 }
 $("#open-outline")?.addEventListener("click", showOutline);
 
@@ -682,7 +807,7 @@ if (isDeck) {
 // -- Citations ---------------------------------------------------------
 let citationsEtag = "";
 async function loadCitations() {
-  if (!isMarkdown) return;
+  if (!isMarkdown && !isLatex) return;
   if (!citationsEtag) {
     const cached = await getCitations(projectId);
     if (cached) {
@@ -730,7 +855,6 @@ const previewError = $("#preview-error");
 const narrow = window.matchMedia("(max-width: 900px)");
 // LaTeX documents preview the project's root as a PDF built with LaTeX; Markdown uses the
 // layout's PDF engine (§9.5).
-const isLatex = kind === "latex";
 const pdfTarget = isLatex ? "pdf-latex" : (snap.layout.defaultPdf === "pdf-latex" ? "pdf-latex" : "pdf-typst");
 let target = isLatex || stored("dw.previewTarget", "html") === "pdf" ? pdfTarget : "html";
 let previewOn = stored(review ? "dw.reviewPreview" : "dw.preview", review ? "off" : "on") === "on";
@@ -943,6 +1067,7 @@ function requestPreview(delay) {
 function showRendered(msg) {
   const diag = $("#diagnostic");
   const errors = (msg.diagnostics ?? []).filter((d) => d.severity === "error");
+  if (isLatex && msg.target === "pdf-latex") problems.rendered(view.state.doc.length ? msg.diagnostics ?? [] : []);
   if (errors.length) {
     const d = errors[0];
     const elsewhere = d.file && !snap.doc.path.endsWith(d.file);
@@ -1366,7 +1491,7 @@ async function loadVersions() {
     const { versions, history = [] } = await api("GET", `/api/documents/${docId}/versions`);
     const items = [el("li", { class: "list-head" }, t("Named versions"))];
     items.push(...versions.map((v) => versionRow(v, v.label,
-      `${fmt.format(parseDate(v.created_at))}${v.author ? ` · ${v.author}` : ""}`)));
+      spaced(fmt.format(parseDate(v.created_at)), v.author))));
     if (!versions.length) items.push(el("li", { class: "muted" }, t("No named versions yet.")));
     items.push(el("li", { class: "list-head" }, t("History")));
     items.push(...history.map((v, i) => versionRow(v, i === 0 ? t("Latest autosave") : fmt.format(parseDate(v.created_at)),
@@ -1501,7 +1626,7 @@ function setSuggesting(on, { quiet = false } = {}) {
   const reviewBanner = $("#review-banner");
   if (reviewBanner) reviewBanner.hidden = on; // one banner at a time
   // The banner takes the formatting bar's place: formatting doesn't apply to suggestions.
-  if (formatBar) formatBar.hidden = on || readOnly || !isMarkdown || review;
+  if (formatBar) formatBar.hidden = on || readOnly || !(isMarkdown || isLatex) || review;
   updateFormatBar();
   bubble?.hide();
   if (on && !quiet) view.focus();
@@ -1940,6 +2065,18 @@ function paletteItems() {
     ins("table", t("Table"), () => tools.table(caretRect()));
     if (images) ins("image", t("Image"), () => images.pick(view), "picture figure photo");
   }
+  if (canWrite && isLatex) {
+    const act = (id, label, cmd, group, hint = "") => add({ id: `fmt:${id}`, label, group, hint, run: () => { FORMAT_CMDS[cmd](view, null); updateFormatBar(); } });
+    act("bold", t("Bold"), "bold", t("Format"), "Ctrl+B");
+    act("italic", t("Italic"), "italic", t("Format"), "Ctrl+I");
+    act("underline", t("Underline"), "underline", t("Format"), "Ctrl+U");
+    act("bullet", t("Bullet list"), "bullet", t("Format"));
+    act("ordered", t("Numbered list"), "ordered", t("Format"));
+    act("quote", t("Blockquote"), "quote", t("Format"));
+    for (const x of latexTools.inserts()) add({ id: `insert:${x.label}`, label: x.label, group: t("Insert"), hint: x.hint?.startsWith("\\") ? x.hint : "", run: () => x.run(view) });
+    if (latexIsText) add({ id: "latex-code", label: raw ? t("Visual view") : t("LaTeX code"), group: t("Write"), run: () => setRaw(!raw) });
+    add({ id: "problems", label: t("Problems"), group: t("Write"), keywords: "errors warnings", run: () => problems.toggle(true) });
+  }
   // The Actions menu, as it is now (what's hidden or not allowed here stays out).
   for (const node of document.querySelectorAll("#toolbar-buttons button, #toolbar-buttons a.button")) {
     if (!shown_(node) || node.id === "open-palette" || node.id === "open-options") continue;
@@ -2028,6 +2165,7 @@ document.addEventListener("keydown", (event) => {
   if (mod && event.key === "s") {
     event.preventDefault();
     toast(session.status().state === "saved" ? t("Everything is saved.") : t("Saving automatically…"));
+    if (isLatex) requestPreview(0);
   } else if (mod && event.shiftKey && !event.altKey && event.code === "KeyF" && projectFind) {
     event.preventDefault();
     projectFind.open();
@@ -2043,7 +2181,7 @@ document.addEventListener("keydown", (event) => {
   } else if (mod && event.altKey && (event.key === "g" || event.code === "KeyG")) {
     event.preventDefault();
     if (canSuggest) setSuggesting(!suggesting());
-  } else if (mod && event.altKey && event.code === "KeyO" && isMarkdown) {
+  } else if (mod && event.altKey && event.code === "KeyO" && (isMarkdown || isLatex)) {
     event.preventDefault();
     showOutline();
   }

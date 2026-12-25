@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Settings") }} · DocWizard{% endblock %}
+{% block title %}{{ _("Settings") }} – DocWizard{% endblock %}
 {% block crumbs %}<a class="wordmark" href="/">DocWizard</a><span>/</span><span>{{ _("Settings") }}</span>{% endblock %}
 {% block content %}
 <section class="narrow">
@@ -106,6 +106,8 @@
   </form>
   <h2 id="storage">{{ _("Storage") }}</h2>
   {% include "_storage.html" %}
+  {% if render_time.limit %}<p id="render-time">{{ _("Render time on the server this month: {used} of {limit} minutes", used=(render_time.used / 60)|round(1), limit=(render_time.limit / 60)|round|int) }} <span class="muted">{{ _("PDFs made in your browser don't count.") }}</span></p>{% endif %}
+  {% if account_url %}<p>{% if render_time.plan %}{{ _("Plan: {name}", name=render_time.plan) }} {% endif %}<a href="{{ account_url }}">{{ _("Plan and payments") }}</a></p>{% endif %}
   {% if saved == "trash" %}<p role="status">{{ _("The trash was emptied.") }}</p>{% endif %}
   {% if trashed_projects %}
   <h3>{{ _("Deleted projects") }}</h3>
@@ -186,7 +188,7 @@
   <ul class="plain sessions">
     {% for sess in sessions %}
     <li><span class="spacer">{{ _(sess.label) }}{% if sess.current %} <span class="badge">{{ _("this device") }}</span>{% endif %}
-      <br><span class="muted">{{ _("Active {when}", when=sess.last_seen_at|reltime) }} · {{ _("since {when}", when=sess.created_at|reltime) }}</span></span>
+      <br><span class="muted">{{ _("Active {when}", when=sess.last_seen_at|reltime) }}, {{ _("since {when}", when=sess.created_at|reltime) }}</span></span>
       <form method="post" action="/settings/sessions/revoke" class="inline">
         <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ sess.id }}">
         <button type="submit" class="link">{{ _("Log out") if sess.current else _("Revoke") }}</button>

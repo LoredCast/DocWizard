@@ -3,7 +3,7 @@
 import { $, api, confirmDialog, t, toast } from "./ui/dom.js";
 
 export function wireSync(section) {
-  const base = `/api/projects/${section.dataset.project}/sync`;
+  const base = `/api/projects/${section.dataset.syncProject}/sync`;
 
   // One form at a time, for the kind of place chosen.
   const kind = $("#sync-kind", section);

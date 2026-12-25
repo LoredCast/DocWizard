@@ -246,7 +246,15 @@ docwizard/
 │   │   │   ├── commands.js          list continuation, formatting, Markdown commands
 │   │   │   ├── citations.js         autocomplete, chips, insert dialog
 │   │   │   ├── math.js              Temml widgets (lazy)
-│   │   │   ├── latex-mode.js        StreamLanguage tokenizer for LaTeX
+│   │   │   ├── latex-mode.js        StreamLanguage tokenizer for LaTeX, folding
+│   │   │   ├── latex-parse.js       scanner: headings, math, references, environments, word count
+│   │   │   ├── latex-visual.js      visual view of LaTeX documents
+│   │   │   ├── latex-table.js       tabular to grid and back
+│   │   │   ├── latex-commands.js    formatting, lists, packages
+│   │   │   ├── latex-tools.js       insert popovers and starters
+│   │   │   ├── latex-complete.js    completion (with latex-data.js)
+│   │   │   ├── latex-project.js     labels, sources and pictures of the project's other files
+│   │   │   ├── latex-problems.js    errors explained, with fixes
 │   │   │   ├── grammar.js           grammar underlines and fixes (§6.8)
 │   │   │   └── diagnostics.js
 │   │   ├── collab/
@@ -347,7 +355,18 @@ The editor shell embeds the snapshot as `<script type="application/json" id="sna
   - raw blocks (`` ```{=latex} ``)
   - definition lists
 - `@codemirror/lang-markdown` is deliberately **not** used, because it pulls in HTML, CSS and JavaScript language support. List continuation on Enter and the other Markdown commands live in `editor/commands.js`.
-- LaTeX documents use our own `StreamLanguage` tokenizer in `editor/latex-mode.js` (commands, environments, math, comments).
+- LaTeX documents use our own `StreamLanguage` tokenizer in `editor/latex-mode.js` (commands, environments, math, comments); see *LaTeX documents* below.
+
+**LaTeX documents** (`editor/latex-*.js`)
+
+`.tex` files open in a *visual view* that people who don't know LaTeX can write in; *Code* in the toolbar shows the source with line numbers and folding (remembered per browser). `.sty` and `.cls` files always show the source. Both views edit the same text, so collaboration, comments, suggestions and versions work as in Markdown.
+
+- **Scanner** (`latex-parse.js`): one forgiving pass finds headings, styles, lists, math, labels, references, citations, environments and the user's own macros. It is cached per document state and shared by everything below, by the word count and by the grammar checker, which only sees prose.
+- **Visual view** (`latex-visual.js`): headings, formatting, lists, references (as numbers) and citations (as author and year) read as they print, and show their code when the cursor is on them. The preamble is a card with title, author and date. Equations are drawn with Temml, using the document's own macros; figures show their picture with a caption to type in; `tabular` tables are edited cell by cell, with rows, columns and alignment. An edit in a widget changes only the characters it concerns, so two people can work in one table. Whatever isn't recognised stays visible as code. While changes are being tracked the widgets are read-only.
+- **Typing**: `%`, `&`, `#` and `_` typed in prose are escaped; Enter, Tab and Backspace continue, nest and end lists. While a formula is being typed it is shown above the line.
+- **Toolbar, `/` and *Insert***: headings, formatting, lists, links, pictures, tables, math, citations, cross-references and footnotes write the LaTeX, add the packages it needs to the preamble, and add the bibliography with the first citation. An empty file offers an article, a report, slides or a letter to start from.
+- **Completion** (`latex-complete.js`): commands and environments with a description, labels, sources, pictures, files, packages and classes, including those of the project's other files and the user's own macros. Accepting one loads its package.
+- **Problems** (`latex-problems.js`): what a check while typing finds (open environments, braces and formulas, unknown labels and sources) and what the last build reported, in plain words, underlined in the text and as a list, with a button where the fix is clear.
 
 **Live preview** (`editor/live-preview.js`)
 
@@ -409,7 +428,7 @@ A document opens with the cursor where it was when it was last open in this brow
   - LaTeX: after a `pdf-latex` render, `render/synctex.py` turns the job's `document.synctex.gz` into `synctex.json` next to the PDF, with project-relative paths (read without following links and within a size limit). The innermost line box under the point, and in it the last glue, kern or math record before the point, gives the file and line.
   - Everything else (Typst PDFs, and LaTeX made from Markdown, whose SyncTeX points into pandoc's intermediate file): the words around the click are looked up in the build's input files, following each side with a small lookahead so rendered citations, footnote marks and hyphenation don't break the match; equally good matches are ranked by how near they are to where the page lies in the build.
   - The HTML preview is a sandboxed page on another origin without scripts, so it can't report clicks; jumping back works from the PDF.
-- **PDFs made in the browser** (`preview/local.js`, `workers/render.js`). Where the server has the browser renderer installed (`deploy/fetch_tools.py --browser-render web/vendor/browser-render`: the official pandoc 3.9 WebAssembly build, typst.ts 0.7 with Typst 0.14.2, the WASI shim and open fonts, each checked against a pinned SHA-256), the PDF preview of a Markdown document can be made in the browser: *In this browser* next to *PDF*, remembered per browser (`dw.localRender`). It renders 400 ms after typing pauses, from the text in the editor, without a round trip; the offline editor and an editor whose connection dropped use it too.
+- **PDFs made in the browser** (`preview/local.js`, `workers/render.js`). Where the server has the browser renderer installed (`deploy/fetch_tools.py --browser-render web/vendor/browser-render`: the official pandoc 3.9 WebAssembly build, typst.ts 0.7 with Typst 0.14.2, the WASI shim and open fonts, each checked against a pinned SHA-256), the PDF preview of a Markdown document can be made in the browser: *In this browser* next to *PDF*, remembered per browser (`dw.localRender`). It renders 400 ms after typing pauses, from the text in the editor, without a round trip and with the worker's fonts: the WebAssembly Typst has none built in, so the ones inside the typst program (Libertinus Serif, New Computer Modern with its math font, DejaVu Sans Mono) are installed as files too, and the kit lists them all; the offline editor and an editor whose connection dropped use it too.
   - `GET /api/projects/{id}/render-kit?doc=<id>` (`api/browser_render.py`) gives what the worker would get for a Typst PDF: pandoc's options as a defaults file (from the same `jobs.pandoc_steps`), the layout's files and filters (only the citation style in use), `options.json`, the project's text files and pictures (up to 12 MB in all; more are listed as `skipped`), and the fonts the layout names from the renderer's set. It has an ETag and is kept in IndexedDB (`kits`), so the preview also works offline; an open editor asks again at most every 30 s.
   - The worker runs pandoc with an in-memory WASI file system (`src/` is the folder pandoc runs in, `layout/` the layout, `dwlocale.lua` at the root for the filters' `require`), then Typst with the same files mapped in, and posts the PDF bytes, which `PdfPreview.showData` shows. Both programs stay loaded; a newer request replaces one still waiting.
   - The page's CSP stays without `'unsafe-eval'` (`'wasm-unsafe-eval'` is enough): Typst's glue code builds a few trivial functions from strings, which the worker answers without eval.
@@ -491,7 +510,7 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
 ### 7.3 Database
 
 - SQLite in WAL mode with `foreign_keys=ON`, `synchronous=FULL` and a `busy_timeout`. With `FULL`, every commit is flushed to disk before it returns, so it survives a power loss, not just a process crash. Group commit (below) limits the cost to at most one flush per 20 ms.
-- **What "Saved" means.** The status bar shows "Saved" only for edits the server has committed this way. Edits on their way show "Saving…", and edits held in the browser show "Offline · N changes waiting". On slow storage, admins can set `durability = "normal"` (`synchronous=NORMAL`). Committed edits then still survive an app crash, but the last moments before a power loss can be lost, and the status bar says "Saved (crash-safe)" instead.
+- **What "Saved" means.** The status bar shows "Saved" only for edits the server has committed this way. Edits on their way show "Saving…", and edits held in the browser show "Offline, N changes waiting". On slow storage, admins can set `durability = "normal"` (`synchronous=NORMAL`). Committed edits then still survive an app crash, but the last moments before a power loss can be lost, and the status bar says "Saved (crash-safe)" instead.
 - All writes go through one writer thread, which serializes them and avoids `SQLITE_BUSY`. Reads use per-thread connections.
 - Collaboration operations are group-committed in batches of at most 20 ms and broadcast only after the commit.
 - Migrations are numbered SQL files in `server/docwizard/db/migrations/`, applied in order at startup and forward-only. `PRAGMA user_version` records the current one.
@@ -589,6 +608,7 @@ A server open to people the admin doesn't know needs every write to have a ceili
 
 - **What counts**: the projects an account owns, with everything in them: assets (active and trashed), each document at its current size and named versions (`service.user_storage_bytes`). Uploads by editors of a shared project count for its owner. Automatic history doesn't count: nobody can delete it by hand, and it is thinned by age.
 - **The limit**: `users.quota_bytes`, or `limits.default_quota_bytes` (2 GB) when that is empty. 0 or less means no limit, for one account or as the default.
+- **Encrypted projects** ([§15.1](#151-encrypted-projects)) count too, at the size of their ciphertext.
 - **Where it is checked**: uploads, new documents and projects, Word imports, named versions and restores, references added by lookup, files and changes pulled by sync, offline merges and live edits. Live edits use a figure at most 30 s old plus what was added since, and only text that grows a document is checked: deleting always works.
 - **Over the limit**: `413` with code `quota_exceeded` and "Storage quota reached…". The upload form and the editor show it as a message, a sync run stops with it as its error, and live edits stay in the browser until there is room.
 - **Object counts**: `limits.max_projects_per_user` and `limits.max_files_per_project` (0: no limit) return `413` with `project_limit` or `file_limit`.
@@ -803,7 +823,7 @@ flowchart LR
     pandoc -->|html| html["HTML<br/>preview · publish"]
     pandoc -->|docx · odt · md| exports["Exports"]
     pandoc -->|typ| typst["typst compile"]
-    pandoc -->|tex| latexmk["latexmk (LuaLaTeX)"]
+    pandoc -->|tex| latexmk["latexmk"]
     texdoc["LaTeX documents"] --> latexmk
     typst --> pdf["PDF"]
     latexmk --> pdf
@@ -837,6 +857,8 @@ flowchart LR
   Concurrent jobs therefore can't read, write, signal or trace each other: different users, `0700` directories. Process limits count per job. The worker's own socket (mode `0600`) is closed to jobs. As defence in depth, job ids are random 128-bit values and `jobs/run/` is mode `0711`, so its entries can't be listed.
 - **Namespaces (extra layer):** where bubblewrap can run (bare metal, or Docker with a seccomp profile that allows user namespaces), each job also gets its own mount and PID namespace and sees only its directory and a read-only toolchain.
 - **Shared caches**: layouts (copied once per content hash) and the Typst package cache live in a separate cache volume. The app writes it and the worker mounts it **read-only**, so a compromised job can't tamper with files other projects use ([§18.1](#181-containers)). Every job can read this volume (LaTeX documents run Lua, which opens any readable file), so nothing personal goes there: account exports and Zotero files are in the data directory's `private-cache/`, which the worker container doesn't have. The folders of layouts and layout drafts have mode `0711`: a job opens its own layout by path but can't list the others.
+- **Render time per month**: what renders took on the server is added up per project owner and calendar month (`render_usage`). `render.monthly_seconds`, or `users.render_seconds_month` for one account, limits it (0: no limit). Once it is used up, LaTeX and server previews answer `429` with `render_time_used`; the quick exports and everything made in the browser still work, so nobody is locked in with their text.
+- **Priority**: `users.render_priority` moves an account's renders ahead in the queue. One step counts like having waited `render.priority_seconds` (60) longer, so priority helps when it is busy and nobody waits forever.
 - **Several workers.** `render.extra_workers` lists more worker folders, each with its socket (`worker.sock`) and its `run/` folder, on this machine or on another one sharing the folder. The app counts `concurrency` slots per worker and sends each job to the least busy reachable one; a worker that can't be reached is skipped for 15 s. Preview tokens ([§6.4](#64-preview)) are kept in the database (`preview_tokens`, hashed), so several app processes behind one proxy can serve the same preview URLs. The admin health page lists each worker.
 - **Worker protocol**: newline-delimited JSON over a Unix socket in the shared jobs volume. Requests are `{"run": "<id>"}` and `{"cancel": "<id>"}`; the response is `{"done": "<id>", "status": "ok|error|timeout", "diagnostics": […]}`.
 - **Diagnostics**: Typst errors (file, line, column, message) and errors from the LaTeX log are parsed and shown in the editor gutter.
@@ -980,7 +1002,8 @@ link-citations: true
 ### 9.6 Engine settings
 
 - **Typst**: `typst compile --root <job> --font-path <layout>/fonts --ignore-system-fonts <file>.typ`. Typst cannot read files outside `--root`. The worker has no network, so any Typst packages a layout uses (`@preview/…`) must be in the shared, read-only package cache (`--package-cache-path`). Admins install them from the admin area, and the app downloads them into the shared volume.
-- **LaTeX**: `latexmk -lualatex -interaction=nonstopmode -halt-on-error -synctex=1 -no-shell-escape`, with kpathsea's paranoid mode twice over: the worker writes a `texmf.cnf` of the job's own (`openin_any = p`, `openout_any = p`, `shell_escape = f`; owned by the supervisor, read-only for the job) and puts it first with `TEXMFCNF=<job>/texmf-cnf:`, and sets the same values in the environment, which takes precedence. `TEXMFOUTPUT` is the job directory, so TeX reads and writes nothing outside it and no dot files.
+- **LaTeX engine**: a LaTeX project is built with what its root document asks for (`% !TeX program = xelatex`), else with LuaLaTeX or XeLaTeX if its files load a package that needs them (`fontspec`, `unicode-math`, `xeCJK`, …) or the layout names one, else with pdfLaTeX, which most documents are written for. Markdown exported through LaTeX uses LuaLaTeX. The worker image has all three with biber, BibTeX, the common packages, the European languages, TeX Gyre and a choice of families from `texlive-fonts-extra` (`LATEX_FONTS` in `deploy/Dockerfile.worker`).
+- **LaTeX**: `latexmk -<engine> -interaction=nonstopmode -halt-on-error -synctex=1 -no-shell-escape` (for `.tex` documents `-f` instead of `-halt-on-error`: a mistake doesn't cost the whole PDF; the step's `keep_going` names the PDF, and if it was made, which the worker checks as the job's user, the job succeeds and carries the errors), with kpathsea's paranoid mode twice over: the worker writes a `texmf.cnf` of the job's own (`openin_any = p`, `openout_any = p`, `shell_escape = f`; owned by the supervisor, read-only for the job) and puts it first with `TEXMFCNF=<job>/texmf-cnf:`, and sets the same values in the environment, which takes precedence. `TEXMFOUTPUT` is the job directory, so TeX reads and writes nothing outside it and no dot files. LuaTeX applies the same rule to Lua's `io.open`, and its font loader opens TeX's own files by full path, so for LuaLaTeX and XeLaTeX `TEXMFOUTPUT_<engine>` names `/usr/share`, the read-only files of installed packages, as the one folder absolute paths may lead into. LuaLaTeX finds fonts by name in a list made with the image, which the worker copies into each LaTeX job as `src/_texmf-cache`. `tests/container/check_latex.py` builds documents with every engine inside the worker image under production's limits, and tries to read outside the job; CI runs it before the shared tags move.
 - **Links out of the job**: Typst's `--root` and kpathsea check paths, not where symlinks lead. Before every Typst and TeX step the worker kills what is left of earlier steps and removes, as the job's user, every symlink in the job directory that resolves outside it. It also refuses Typst runs without `--root` inside the job, and font folders outside the job, the render cache and the shared fonts, or with links leading out of them.
 - **Leftovers**: at startup the worker deletes job directories older than a minute that a restart interrupted (taking them over with `CAP_CHOWN`/`CAP_FOWNER` first), and hands younger ones back to the app.
 - **pandoc**: `meta` and `bib2csl` jobs run with `--sandbox`. Render jobs rely on the worker sandbox, because `--sandbox` doesn't restrict filters or PDF production and would block layout resources and images.
@@ -994,6 +1017,7 @@ These ship with DocWizard and are pre-approved:
 - `wordcount.lua`: word count in exports, using the same rules as the editor.
 - `pagebreak.lua`: one page-break syntax that works in every output format.
 - `lang.lua`: runs first. Normalizes the document's languages, formats the date and sets the localized names of generated headings and labels ([§9.8](#98-document-languages)).
+- `wide.lua`: runs last, for web pages only. Tables and long formulas get an element of their own that scrolls sideways, so a wide one doesn't make the whole page scroll.
 - `quotes.lua`: runs after citeproc. Quotation marks in each passage's language, and language-scoped passages in Typst.
 - `runin.lua`: headings that run into their paragraph (APA levels 4–5, IEEE level 3), when the layout asks for them.
 - `screenplay.lua` and `avscript.lua`: script elements for the script layouts (§9.3).
@@ -1001,7 +1025,7 @@ These ship with DocWizard and are pre-approved:
 - `diagram.lua`: code blocks of class `mermaid` (flowcharts), `dot`/`graphviz` and `cetz` (or `typst` with `.diagram`) become pictures, drawn in the job by Graphviz's `dot` and Typst. Mermaid flowcharts are translated to Graphviz, since Mermaid itself needs a browser. In Typst output CeTZ drawings stay Typst code. A diagram that can't be drawn shows the problem in the document and the log. `dwgraphics.lua` holds what both share: Typst and SVG to PDF or PNG for LaTeX and office formats, data URLs for HTML, and figures with captions.
 - `slides.lua`: the slide layouts. Headings at the slide level start slides, higher ones section slides, `---` an untitled slide; `::: notes` are speaker notes and `::: columns` sets columns. Typst gets `#dw-slide(…)[…]` calls the layout's template draws as slides or as a handout; HTML gets one `<div class="slide" id="slide-N">` a slide for the scroll-snap deck. Other formats keep the headings.
 
-The order in a render is `lang.lua`, `data.lua`, `diagram.lua`, the layout's filters, `runin.lua`, Zotero resolution, citeproc, `quotes.lua`. The filters share `dwlocale.lua` and its data, `locales.json`.
+The order in a render is `lang.lua`, `data.lua`, `diagram.lua`, the layout's filters, `runin.lua`, Zotero resolution, citeproc, `quotes.lua`, and for HTML `wide.lua`. The filters share `dwlocale.lua` and its data, `locales.json`.
 
 ### 9.8 Document languages
 
@@ -1342,6 +1366,14 @@ What an account can do for itself, so a public server doesn't route every reques
 - **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `private-cache/exports` in the data directory, which render jobs can't read, and removed after an hour (on the next export or the daily housekeeping); one export per account runs at a time.
 - **Deleting the account** needs the username typed, the password (or, without one, a login in the last 15 minutes) and the two-step code when it is on. Owned projects are deleted with their published sites and folders, or, when asked, handed to one of their editors. Sessions, logins, tokens, recovery codes, notifications and Zotero libraries go with the account; audit entries about it keep only that something happened. Comments in others' projects stay under the name they were written with. The last admin can't delete themselves.
 
+### 13.8 A service around DocWizard
+
+DocWizard knows accounts and limits, not prices or payments. A separate program, such as one that sells more storage, can set them (`api/service.py`). Both sides share `hosting.service_key`; without it none of this exists.
+
+- `GET /api/service/accounts/{id}`: an account's use and limits. `PUT /api/service/accounts/{id}/limits` sets `quotaBytes`, `renderPriority`, `renderSecondsMonth`, `renderTimeoutSeconds` and `plan` (a name shown in the settings). `null` goes back to the server's default. The key is sent as a bearer token; changes are in the audit log.
+- With `hosting.account_url`, the settings link to `/account/plan`, which sends the person there with a `ticket`: base64url JSON (`id`, `name`, `email` if confirmed, `lang`, `exp`, `nonce`), a dot, and its HMAC-SHA256 over `docwizard-ticket:` and that text. It is valid for 60 seconds, and the other side must accept each nonce only once.
+- Accounts are told apart by `id`, which is never given out again after an account was deleted. A deleted account answers 404; its number stays empty.
+
 ## 14. Sharing, guests and publishing
 
 ### 14.1 Share links
@@ -1369,7 +1401,7 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 
 ### 14.3 Recent documents
 
-`recent` is updated whenever a user opens a document. The home page shows pinned documents first, then the last 20 opened, then all projects. The list is mirrored in IndexedDB, so it appears instantly and works offline. Guests' recent documents are stored only in their browser.
+`recent` is updated whenever a user opens a document. The home page lists pinned documents first, then the last opened, 20 in all of which six show until *Show all*, then all projects. The list is mirrored in IndexedDB, so it appears instantly and works offline. Guests' recent documents are stored only in their browser.
 
 ### 14.4 Publishing
 
@@ -1406,6 +1438,34 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 The publish and preview origins allow inline styles (`style-src 'self' 'unsafe-inline'`), because pandoc's syntax highlighting and user layouts may emit them. Nothing sensitive lives on those origins.
 
 **Remaining risk.** With a separate user per job, concurrent jobs can at most see each other's command lines in `/proc`, and every path they reveal is closed to them. What remains is a kernel or container escape from inside a job. DocWizard can't prevent that, but limits it: the worker has no network and no access to the app's data, and bubblewrap namespaces narrow the attack surface further where available.
+
+### 15.1 Encrypted projects
+
+A project can be encrypted in the browser, so that nobody with access to the server, its database or its backups can read it. Names, paths, texts, pictures, versions and their names are sealed before they are sent. `security.encrypted_projects = false` switches the feature off.
+
+**Keys** (`web/app/encrypted/crypto.js`)
+
+- Each account has a random 256-bit master key, made in the browser. The server keeps it sealed twice (`vaults`): with a key from the passphrase (Argon2id, 128 MiB, 3 passes, random salt) and with one from the recovery code (200 random bits, HKDF-SHA-256). The passphrase is separate from the login password and never sent.
+- Each project has a random 256-bit key. The server keeps one copy per member, sealed with that member's master key. HKDF-SHA-256 makes one key per file from it.
+- Everything is AES-256-GCM with a random 96-bit nonce. The additional data names the project, the file, the kind of data and its version, and for edits the version and the client: pieces that are moved, reordered, replayed or changed don't open. Texts are padded, so lengths say less.
+- An unlocked master key is kept in IndexedDB as a `CryptoKey` that can't be exported, until logging out, "Lock", or 12 hours without use.
+
+**Server** (`encrypted/`, `api/encrypted.py`). The tables are apart from the ordinary projects, so search, rendering, sync, publishing and exports can't come across them. The server checks roles, sizes and the shape of what it stores. For live editing it only gives the sealed updates one order ([§8.1](#81-model)); the browsers rebase, make the snapshots and keep unsent edits as sealed drafts.
+
+**Sharing.** An invitation link carries the project's key after `#`, which browsers don't send. Joining needs an account. Removing a member ends their access here; they may have kept the key and what they saw.
+
+**Encrypting an existing project** (`convert.js`): the browser uploads a sealed copy, loads it back, compares it byte by byte with the project as it is at that moment, and only then has the original deleted (`/api/projects/{id}/shred`): rows, history, files, renders, search index, and the database's write-ahead log, with SQLite's `secure_delete` on.
+
+**Not available**: search, LaTeX builds, comments, sync, publishing, Zotero libraries and guests, which need the server to read the text. PDF and Word files are made in the browser ([§6.4](#64-preview)).
+
+**What it doesn't protect against**
+
+- The server sees sizes, times, who is a member, and which layout a browser asks for.
+- The server delivers the page's code. Someone who controls the server could change it to steal a passphrase the next time it is typed. Encryption protects what is stored, and against anyone who only gets a copy; it can't make a hostile server harmless.
+- Members share one key, so a member who works together with the server could forge edits in another member's name.
+- The server could withhold the newest edits. A browser that has seen a newer version warns.
+- Backups and file system snapshots made before a project was encrypted keep the readable version until they expire.
+- With passphrase and recovery code both lost, the projects are lost.
 
 ## 16. Performance budget
 
@@ -1475,11 +1535,12 @@ The goal is to own as little difficult code as possible, not to minimize the pac
 | Lezer: `common`, `highlight`, `lr`, `markdown` | Parsing, highlighting | Editor route | MIT |
 | CodeMirror helpers: `style-mod`, `w3c-keyname`, `crelt` | Internal dependencies, same maintainer | Editor route | MIT |
 | Temml | LaTeX to MathML in the editor | When a document contains math | MIT |
+| @noble/hashes | Argon2id for encrypted projects ([§15.1](#151-encrypted-projects)); browsers have none | When unlocking | MIT |
 | PDF.js (optional) | Better PDF preview, SyncTeX | On demand | Apache-2.0 |
 | pandoc (WebAssembly, optional) | PDF preview made in the browser ([§6.4](#64-preview)) | When chosen | GPL-2.0-or-later |
 | typst.ts web compiler (optional) | Typst in the browser for that preview | When chosen | Apache-2.0 |
 | @bjorn3/browser_wasi_shim (optional) | WASI for pandoc in the browser | When chosen | MIT or Apache-2.0 |
-| Tinos, Carlito, Cousine, Noto Serif, Noto Sans (optional) | Fonts for that preview | When chosen | Apache-2.0, OFL-1.1 |
+| Tinos, Carlito, Cousine, Noto Serif, Noto Sans, Libertinus Serif, New Computer Modern, DejaVu Sans Mono (optional) | Fonts for that preview | When chosen | Apache-2.0, OFL-1.1, GUST Font License, Bitstream Vera |
 
 The exact package list and versions are recorded in `web/vendor/MANIFEST`.
 
@@ -1707,6 +1768,7 @@ guest_session_hours    = 24
 captcha_provider       = ""                          # turnstile | hcaptcha
 captcha_site_key       = ""
 captcha_secret_file    = "/run/secrets/captcha"
+encrypted_projects = true     # projects only their members can read (§15.1)
 
 [accounts]
 registration            = "invite"   # open | invite | oidc-only | closed
@@ -1753,6 +1815,12 @@ per_user_rpm        = 0      # renders per person per minute; 0: no limit
 latex_daily_limit   = 0      # LaTeX builds per person per day; 0: no limit
 allow_latex         = true   # users.allow_latex overrides it per account
 user_template_installs = false # everyone, not only admins, may install from latextemplates.com
+monthly_seconds     = 0      # render time per account and month (§9.2); 0: no limit
+priority_seconds    = 60     # what one step of an account's priority counts in the queue
+
+[hosting]
+service_key  = ""            # for a service around DocWizard (§13.8), 32 characters or more; empty: off
+account_url  = ""            # where /account/plan sends people
 
 [assist]
 url                 = ""     # an OpenAI-compatible API for the writing helper (§8.10); empty: off
@@ -1903,18 +1971,20 @@ OLED dark is the default and the reference design. Light mode is the same design
 
 | Token | Dark | Light | Used for | Contrast on `--bg` (dark / light) |
 |---|---|---|---|---|
-| `--bg` | `#000000` | `#ffffff` | Every surface | – |
-| `--fg` | `#e6e6e6` | `#141414` | Text | 16.8 / 18.4 |
-| `--muted` | `#8c8c8c` | `#616161` | Secondary text, table headers, Markdown marks | 6.3 / 6.2 |
-| `--line` | `#262626` | `#e3e3e3` | Dividers between areas (decorative) | 1.4 / 1.3 |
-| `--edge` | `#6b6b6b` | `#8a8a8a` | Borders of inputs and buttons | 3.9 / 3.5 |
-| `--hover` | `#141414` | `#f2f2f2` | Hovered row or menu item only | – |
-| `--accent` | `#4da3ff` | `#0b57d0` | Links, focus ring, primary button, caret | 8.0 / 6.4 |
+| `--bg` | `#000000` | `#ffffff` | Every page, menu and dialog | – |
+| `--hover`, `--press` | `#141414`, `#1f1f1f` | `#f2f2f2`, `#e6e6e6` | A row, menu item or button under the pointer, and while pressed. Nothing is filled at rest | – |
+| `--fg` | `#ededed` | `#141414` | Text; not pure white, which glows on OLED | 17.9 / 18.4 |
+| `--muted` | `#999999` | `#5c5c5c` | Secondary text, table headers, Markdown marks | 7.4 / 6.7 |
+| `--faint` | `#666666` | `#8a8a8a` | Placeholders and the outline of checkboxes; never text that must be read | 3.7 / 3.5 |
+| `--hair` | `#1c1c1c` | `#ececec` | Hairlines between rows of a list | 1.2 / 1.2 |
+| `--line` | `#2e2e2e` | `#d9d9d9` | Rules between sections and areas | 1.5 / 1.4 |
+| `--edge` | `#444444` | `#8a8a8a` | Outlines of inputs and buttons | 2.2 / 3.5 |
+| `--accent` | `#4da3ff` | `#0b57d0` | Links, focus ring, primary button, checked boxes, caret | 8.0 / 6.4 |
 | `--on-accent` | `#000000` | `#ffffff` | Text on the primary button | 8.0 / 6.4 (on accent) |
-| `--danger` | `#ff6b6b` | `#c5221f` | Errors, destructive actions | 7.6 / 5.8 |
+| `--danger` | `#e8746f` | `#c5221f` | Errors, destructive actions | 7.2 / 5.8 |
 | `--sel` | accent at 35 % | accent at 20 % | Text selection, search matches | – |
 
-Text tokens meet WCAG AA (≥ 4.5:1) and control borders meet the 3:1 rule for UI components. `--line` is only used for separators that carry no information. Muted and accent text stay above 4.5:1 on `--hover` as well.
+Text tokens meet WCAG AA (≥ 4.5:1), also on `--hover`. Placeholders are quieter on purpose, so every field also has a label. In the dark theme the outline of a control is below 3:1; with *more contrast* turned on in the system (`prefers-contrast: more`) outlines, placeholders and lines all become strong.
 
 **Collaborator colors** are used for remote cursors and presence dots, assigned by peer index. All are ≥ 3:1 on the background.
 
@@ -1934,50 +2004,56 @@ Text tokens meet WCAG AA (≥ 4.5:1) and control borders meet the 3:1 rule for U
 :root {
   color-scheme: dark;                                   /* OLED dark is the default */
   --bg:        light-dark(#ffffff, #000000);
-  --fg:        light-dark(#141414, #e6e6e6);
-  --muted:     light-dark(#616161, #8c8c8c);
-  --line:      light-dark(#e3e3e3, #262626);
-  --edge:      light-dark(#8a8a8a, #6b6b6b);
+  --fg:        light-dark(#141414, #ededed);
+  --muted:     light-dark(#5c5c5c, #999999);
+  --faint:     light-dark(#8a8a8a, #666666);   /* placeholders, outlines of checkboxes */
+  /* Three weights of line: between rows, between sections, around controls. */
+  --hair:      light-dark(#ececec, #1c1c1c);
+  --line:      light-dark(#d9d9d9, #2e2e2e);
+  --edge:      light-dark(#8a8a8a, #444444);
+  /* Nothing is filled at rest; these are for the pointer and for a tap. */
   --hover:     light-dark(#f2f2f2, #141414);
+  --press:     light-dark(#e6e6e6, #1f1f1f);
   --accent:    light-dark(#0b57d0, #4da3ff);
   --on-accent: light-dark(#ffffff, #000000);
-  --danger:    light-dark(#c5221f, #ff6b6b);
+  --danger:    light-dark(#c5221f, #e8746f);
   --sel:       light-dark(rgb(11 87 208 / .2), rgb(77 163 255 / .35));
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
   --radius: 2px;
+  --control: 32px;                                      /* 40px on touch screens and phones */
 }
 :root[data-theme="light"]  { color-scheme: light; }
 :root[data-theme="system"] { color-scheme: light dark; }
 
 @media (prefers-contrast: more) {
-  :root { --muted: var(--fg); --line: var(--edge); }
+  :root { --edge: light-dark(#5c5c5c, #999999); --muted: var(--fg); --faint: var(--edge); --hair: var(--edge); --line: var(--edge); }
 }
 ```
 
 ### 25.4 Typography
 
 - **UI:** `--font` at 14px, line height 1.4. Only two weights: 400 and 600. No all-caps, no letter-spacing tweaks, no italics in the UI.
-- **No UI headings above 16px.** A page's title is the last part of the toolbar breadcrumb.
+- **Four sizes:** 24px for a page's title, 16px for a section's heading, 14px for text, 12px for facts and hints. Leave more room above a section (32px) than inside it (8 to 16px).
 - **Editor:** `--font` at 17px, line height 1.6, measure at most 72ch. Settings let users switch to `--mono` and pick a size from 15 to 20px.
-- **Numbers in tables** use `font-variant-numeric: tabular-nums`, so columns line up.
+- **Dates, sizes and counts** use `font-variant-numeric: tabular-nums`, so they line up.
 - **No web fonts in the UI.** Fonts belong to layouts and appear only in the output.
 
 ### 25.5 Spacing and layout
 
 - **Spacing scale:** 4, 8, 12, 16, 24, 32 px. Nothing else.
-- **Controls:** 28px high, or 36px under `@media (pointer: coarse)`.
+- **Controls:** 32px high, or 40px on touch screens and at phone widths; all inputs, selects and buttons alike.
 - **Page structure:** a 40px toolbar, the content, and an optional 24px status bar, laid out as a grid over `100dvh`.
 - **Widths:**
   - tables span the full width with 16px side padding;
   - settings and admin forms are at most 40rem wide;
   - editor text is at most 72ch wide, centered when the preview is closed.
-- **One breakpoint, at 900px.** Below it, the editor/preview split becomes an "Edit · Preview" switch, and side panels (outline, comments) open over the editor at full width.
+- **One breakpoint, at 900px.** Below it, the editor/preview split becomes an "Edit / Preview" switch, and side panels (outline, comments) open over the editor at full width.
 
 ### 25.6 Screens
 
-Home: a line of filters (text, tag, layout, *Shared with me*, *Archived (n)*), then recent documents and projects, two plain tables; a project's tags follow its name as muted `#tag` links that filter by the tag, and *Organize* sets the tags and archives it.
+Home: recent documents (the first six; *Show all* opens the rest) and projects, two plain tables in a column at most 50rem wide, with the top bar and footer lined up with it. The filters (text, tag, layout, *Shared with me*, *Archived (n)*) stand in the Projects heading and act on projects only. On phones each row has a muted second line with what the hidden columns say, and long names end in an ellipsis; a project's tags follow its name as muted `#tag` links that filter by the tag, and *Settings* sets the tags and archives it.
 
 ```text
 DocWizard                                     [ Search…        ]   New project   Jane ▾
@@ -2009,12 +2085,18 @@ Projects / Urban infrastructure / paper.md  ● ● Jane, Ali  Saved  Comments  
   never see.                                 │   never see.
                                             │
 ──────────────────────────────────────────────────────────────────────────────────────
-1 248 words · Markdown · term-paper · Nextcloud synced 1 min ago
+1 248 words   Markdown   term-paper   Nextcloud synced 1 min ago
 ```
 
-Project: the project's name with its layout, documents and members underneath, *Available offline* and *Download as .zip* beside it; the files as a table with *Upload files* and *Create document*; then the settings (layout and language, members, share links, sync, trash, the project itself) in columns, each set apart by a line and its heading.
+Project: the project's name with its layout, documents and members underneath, *Available offline* and *Download as .zip*, then three underlined tabs in a column at most 50rem wide:
 
-On phones, a page with a search field (home, search) puts search, *New project* and the account menu in one line.
+- *Files*: *Upload files* (the primary button) with what happens to Word and Fountain files under it, the files as a list like the home page's (two lines per file on phones), *Create document*, and the folded trash.
+- *Activity*: the timeline.
+- *Settings*: layout and language; the project dictionary, members, share links and sync, each folded behind ▸ with a muted word on how it stands (*2 words*, *Only you*, *Off*); personal settings (tags, archive); the project's name and, below a rule, *Delete project*, which asks in place.
+
+Selects, checkboxes and tags save themselves and say *Saved* beside the field for a moment; a failed save says why and puts the old value back. The tabs are links (`?tab=settings`), forms lead back to their section (`?tab=settings&open=share#share`), and without JavaScript each setting has a *Save* button. ▸ only ever means that something unfolds in place.
+
+On phones the top bar stays one row: search is an icon beside *New project* and the account menu, and its field opens over the bar while it has the focus (Escape or a tap elsewhere closes it). On the search page the field takes the middle of the bar. *Import Word* stands at the *Recent* heading.
 
 Settings: plain links as navigation (the current one in bold), then a simple form.
 
@@ -2035,19 +2117,19 @@ Editor font    [ Sans ▾ ]   Size [ 17 ▾ ]
 
 | Component | Look |
 |---|---|
-| Button | Text label, transparent background, 1px `--edge` border, `--radius`, 28px high, 0 12px padding |
+| Button | Text label, transparent background, 1px `--edge` border, `--radius`, `--control` high, 0 14px padding; `--hover` under the pointer, `--press` while pressed |
 | Primary button | `--accent` background, `--on-accent` text, no border. At most one per screen ("Save", "Create", "Export") |
-| Destructive button | `--danger` text and border. Always confirmed in a dialog that names the item |
-| Text input, select | Transparent background, 1px `--edge` border, `--radius`. Placeholder in `--muted` |
-| Checkbox, radio | Native, with `accent-color: var(--accent)` |
+| Destructive button | `--danger` text, softer `--danger` border. Always confirmed, in a dialog or in place, in words that name the item |
+| Text input, select | Transparent background, 1px `--edge` border, `--radius`, `--control` high. Placeholder in `--faint`. Selects draw their own arrow, 11px from the edge |
+| Checkbox, radio | An 18px box or circle with a thin `--faint` outline that fills with `--accent` when chosen |
 | Link | `--accent`; underlined in running text (inside a paragraph), elsewhere only on hover and focus |
-| Table | Full width, no zebra stripes, 1px `--line` between rows, header text in `--muted`, sortable headers show ▴ or ▾. Row hover uses `--hover`. A whole row is clickable when it opens something |
-| Navigation | Plain text links; the current one in weight 600. No tab bars |
+| Table | Full width, no zebra stripes, 1px `--hair` between rows, header text 12px in `--muted`, sortable headers show ▴ or ▾. Row hover uses `--hover`. A whole row is clickable when it opens something |
+| Navigation | Plain text links; the current one in weight 600. Pages with a few equal parts (project, admin) use underlined tabs that are links |
 | Dialog | Native `<dialog>`, `--bg` fill, 1px `--line` border, backdrop `rgb(0 0 0 / .6)`, max width 32rem. Title, text, then buttons right-aligned with the primary last |
-| Menu | `popover` element, `--bg` fill, 1px `--line` border, 28px rows, `--hover` on the hovered item |
+| Menu | `popover` element, `--bg` fill, 1px `--line` border, `--control` rows, `--hover` on the hovered item |
 | Toast | One line at the bottom left, text only, 1px `--line` border. Disappears after 4 s; errors stay until dismissed. At most one at a time |
 | Presence | 8px dots in collaborator colors followed by names. No avatars |
-| Status | Plain text: "Saved", "Saving…", "Offline · 3 changes waiting", "Reconnecting…" |
+| Status | Plain text: "Saved", "Saving…", "Offline, 3 changes waiting", "Reconnecting…" |
 | Splitter | 1px `--line`, 8px invisible hit area |
 | Badge | Muted text in parentheses, e.g. "(guest)". No pills |
 
@@ -2113,7 +2195,7 @@ Editor font    [ Sans ▾ ]   Size [ 17 ▾ ]
 
 ### 25.14 Accessibility
 
-- **Contrast:** text ≥ 4.5:1 and controls ≥ 3:1 in both themes (verified values in [§25.3](#253-color-tokens)). `prefers-contrast: more` raises muted text and dividers.
+- **Contrast:** text ≥ 4.5:1 and controls ≥ 3:1 in the light theme and with more contrast; the dark theme's outlines are quieter by choice (verified values in [§25.3](#253-color-tokens)). `prefers-contrast: more` raises muted text and dividers.
 - **Focus:** always visible: `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }`.
 - **Never color alone:** errors have text, presence has names, diagnostics have messages, and sort direction has an arrow.
 - **Zoom:** usable at 200% zoom without horizontal scrolling. The 900px breakpoint handles this.

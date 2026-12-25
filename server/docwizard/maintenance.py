@@ -10,6 +10,7 @@ import shutil
 import time
 
 from . import activity
+from .encrypted import store as encrypted
 from .logs import fields
 from .pages.lifecycle import prune_exports
 
@@ -64,6 +65,7 @@ class Maintenance:
         projects, docs, assets = await self.app.db.write(work)
         self.app.quotas.forget()
         for pid in projects:
+            await self.app.search.forget_project(pid)
             await asyncio.to_thread(shutil.rmtree, self.app.rooms.project_dir(pid), True)
         return {"projects": len(projects), "documents": docs, "assets": assets}
 
@@ -74,6 +76,8 @@ class Maintenance:
             tokens = c.execute("DELETE FROM account_tokens WHERE expires_at < ?", (now - 86400,)).rowcount
             clients = c.execute("DELETE FROM collab_clients WHERE last_seen_at < ?",
                                 (now - CLIENT_DAYS * 86400,)).rowcount
+            c.execute("DELETE FROM render_usage WHERE month < ?", (time.strftime("%Y-%m", time.gmtime(now - 400 * 86400)),))
+            encrypted.housekeeping(c, now)
             activity.prune(c, now)
             return tokens, clients
 
@@ -91,7 +95,8 @@ class Maintenance:
         def referenced(c):
             refs = set()
             for sql in ("SELECT sha256 FROM assets", "SELECT materialized_sha256 FROM documents",
-                        "SELECT pending_sha256 FROM documents", "SELECT base_sha256 FROM sync_state"):
+                        "SELECT pending_sha256 FROM documents", "SELECT base_sha256 FROM sync_state",
+                        "SELECT blob_sha256 FROM encrypted_files"):
                 refs.update(r[0] for r in c.execute(sql) if r[0])
             return refs
 

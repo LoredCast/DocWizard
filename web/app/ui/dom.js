@@ -40,6 +40,11 @@ export async function api(method, url, body, { raw = false } = {}) {
   return data;
 }
 
+// Facts in one line, set apart by space alone: children for el() or replaceChildren().
+export function spaced(...parts) {
+  return parts.filter(Boolean).flatMap((p, i) => (i ? [" ", el("span", { class: "gap" }, p)] : [el("span", {}, p)]));
+}
+
 export function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -204,6 +209,7 @@ export function wireCommon(root = document) {
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       for (const d of root.querySelectorAll("details.menu[open]")) d.open = false;
+      if (event.target.matches?.(".toolbar-search")) event.target.blur(); // folds back into its icon on phones
     }
   });
   root.addEventListener("focusin", (event) => {
@@ -215,6 +221,8 @@ export function wireCommon(root = document) {
       // Nothing of this account stays in the browser, except edits still on their way.
       event.preventDefault();
       await forgetAccount();
+      // The key of encrypted projects too (§15.1), where this browser has one.
+      await import("../encrypted/vault.js").then((m) => m.lock()).catch(() => { /* offline without it */ });
       form.dataset.forgotten = "1";
       form.requestSubmit();
       return;

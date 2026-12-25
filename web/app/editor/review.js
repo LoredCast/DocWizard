@@ -2,7 +2,7 @@
 // write Markdown. The text stays the real document in a read-only editor, so a selection is
 // a range of the source and comments and suggestions anchor exactly as in the editor.
 import { Decoration, EditorView, StateField, WidgetType } from "codemirror";
-import { el, t } from "../ui/dom.js";
+import { el, spaced, t } from "../ui/dom.js";
 
 const FRONT = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
@@ -34,7 +34,7 @@ class TitleWidget extends WidgetType {
     return el("div", { class: "cm-review-title" },
       info.title ? el("h1", {}, info.title) : null,
       info.subtitle ? el("p", { class: "subtitle" }, info.subtitle) : null,
-      info.author || info.date ? el("p", { class: "muted" }, [info.author, info.date].filter(Boolean).join(" · ")) : null);
+      info.author || info.date ? el("p", { class: "muted" }, ...spaced(info.author, info.date)) : null);
   }
   ignoreEvent() { return true; }
 }

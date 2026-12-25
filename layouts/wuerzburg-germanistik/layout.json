@@ -1,6 +1,6 @@
 {
   "id": "wuerzburg-germanistik",
-  "name": "Universität Würzburg · Germanistik (Hausarbeit)",
+  "name": "Universität Würzburg, Germanistik (Hausarbeit)",
   "version": "1.0.0",
   "extends": "default",
   "description": "Nach den „Hinweisen zur Anfertigung und zum formalen Aufbau einer Hausarbeit“ des Lehrstuhls für Didaktik der deutschen Sprache und Literatur: A4, 12 pt Tinos (wie Times), 1,5 Zeilen, Blocksatz mit Silbentrennung, Korrekturrand, Titelblatt, Inhaltsverzeichnis, eingerückte Langzitate in 10 pt, Kurzbelege (Autor Jahr, S.), Eigenständigkeitserklärung.",

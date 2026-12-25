@@ -12,10 +12,18 @@ body {
 .abstract { text-align: left; margin: 1.5rem 2rem 0; font-size: 0.95em; }
 .abstract-title { font-weight: 600; margin-right: 0.5em; }
 img, svg, video { max-width: 100%; height: auto; }
+iframe, embed, object, div { max-width: 100%; }
 figure { margin: 1.5em 0; text-align: center; }
 pre, code { font-size: 0.88em; }
 pre { overflow-x: auto; padding: 0.75em 1em; background: #f5f5f5; }
 table { border-collapse: collapse; margin: 1em auto; }
+/* What is wider than the page scrolls by itself, not the page (filters/wide.lua). */
+.dw-scroll { overflow-x: auto; }
+div.dw-scroll { container-type: inline-size; }
+.dw-scroll caption { position: sticky; left: 0; max-width: 100cqw; } /* stays in view over a wide table */
+.dw-formula { display: block; }
+.dw-inline { display: inline-block; max-width: 100%; vertical-align: bottom; }
+@media print { .dw-scroll { overflow: visible; container-type: normal; } .dw-scroll caption { max-width: none; } }
 th, td { padding: 0.25em 0.75em; border-bottom: 1px solid #ccc; }
 thead th { border-bottom: 2px solid #333; }
 hr { border: 0; border-top: 1px solid #999; width: 50%; margin: 2em auto; }

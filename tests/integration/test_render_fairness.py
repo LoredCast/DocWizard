@@ -16,7 +16,7 @@ def fake_runs(app, gate=None):
     seen = []
 
     async def run(key, project_id, target, layout, inputs, options, snap, layout_folder="layouts", lang=None,
-                  timeout=None):
+                  timeout=None, owner=None):
         seen.append({"target": target, "timeout": timeout})
         if gate is not None:
             await gate.wait()

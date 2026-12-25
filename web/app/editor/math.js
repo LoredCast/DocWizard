@@ -24,11 +24,12 @@ export function onTemmlReady(fn) {
   else listeners.add(fn);
 }
 
-export function renderMath(tex, display) {
+// *macros*: the document's own commands, { "\\R": "\\mathbb{R}" }.
+export function renderMath(tex, display, macros = null) {
   const span = document.createElement("span");
   span.className = display ? "cm-math-widget cm-math-block" : "cm-math-widget";
   try {
-    temml.render(tex, span, { displayMode: display, throwOnError: true });
+    temml.render(tex, span, { displayMode: display, throwOnError: true, ...(macros ? { macros: { ...macros } } : {}) });
   } catch {
     span.textContent = tex;
     span.classList.add("cm-cite-unknown");

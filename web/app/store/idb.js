@@ -176,6 +176,24 @@ export async function dropKeptProject(projectId) {
   await prune();
 }
 
+// Drops every copy of a project, for when it has been encrypted (§15.1).
+export async function forgetProject(projectId) {
+  for (const [name, isIts] of [["docs", (r) => r.meta?.project?.id === projectId], ["kits", (r) => r.key.startsWith(`${projectId}:`)],
+    ["citations", (r) => r.projectId === projectId], ["projects", (r) => r.projectId === projectId]]) {
+    await run(name, "readwrite", (store) => {
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        if (isIts(cursor.value)) cursor.delete();
+        cursor.continue();
+      };
+      return null;
+    });
+  }
+  await run("recent", "readwrite", (s) => s.clear());
+}
+
 // -- Logging out ----------------------------------------------------------------
 
 // Drops everything except documents with edits that haven't reached the server:

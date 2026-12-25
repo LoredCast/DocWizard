@@ -67,6 +67,17 @@ class Search:
         if self.available:
             await self.app.db.write(lambda c: self._put(c, doc_id, project_id, path, text, version))
 
+    async def forget_project(self, project_id: str) -> None:
+        """Take a purged project's texts out of the index, also out of its older segments."""
+        if not self.available:
+            return
+
+        def work(c):
+            c.execute("DELETE FROM doc_search WHERE project_id = ?", (project_id,))
+            c.execute("INSERT INTO doc_search(doc_search) VALUES ('optimize')")
+
+        await self.app.db.write(work)
+
     async def catch_up(self) -> int:
         """Index documents changed while the index wasn't looking, and drop deleted ones."""
         if not self.available:

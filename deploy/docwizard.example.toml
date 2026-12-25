@@ -23,6 +23,7 @@ allow_private_outbound = []                       # e.g. ["nextcloud.lan", "10.0
 # captcha_provider = "turnstile"                  # or "hcaptcha"
 # captcha_site_key = "..."
 # captcha_secret_file = "/run/secrets/captcha"
+# encrypted_projects = false                      # don't offer projects only their members can read (§15.1)
 
 [accounts]
 registration = "closed"                           # open | invite | oidc-only | closed
@@ -69,7 +70,13 @@ user_exports = 2                                  # exports per person queued or
 # per_user_rpm = 20                               # renders per minute (cache hits are free)
 # latex_daily_limit = 50                          # LaTeX builds per day
 # allow_latex = false                             # LaTeX only for accounts an admin allows
+# monthly_seconds = 3600                          # render time per account and month
 # user_template_installs = true                   # everyone, not only admins, may install from latextemplates.com
+
+# A program of your own that sets accounts' limits, for example after a payment (§13.8):
+# [hosting]
+# service_key = "..."                             # 32 characters or more, shared with that program
+# account_url = "https://example.org/account/enter"
 
 # Links in every page's footer, for public hosting (terms, privacy policy, imprint, abuse contact):
 # [legal]

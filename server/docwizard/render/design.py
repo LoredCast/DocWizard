@@ -653,6 +653,8 @@ def css_design(design: dict) -> str:
     ]
     if indent != "0":
         out.append(f"p + p {{ text-indent: {indent}; }}")
+        # The indent moves a picture at the start of a paragraph too: leave room for it.
+        out.append(f"p > img {{ max-width: calc(100% - {indent}); }}")
         if d["text.indent-first"]:
             out.append(f"section > p, article > p, p:first-child {{ text-indent: {indent}; }}"
                        " .title-block p, .abstract p, figure p, .footnotes p { text-indent: 0; }")

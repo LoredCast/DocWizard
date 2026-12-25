@@ -1,6 +1,6 @@
 {
   "id": "uni-wien-philosophie",
-  "name": "Universität Wien · Philosophie",
+  "name": "Universität Wien, Philosophie",
   "version": "1.0.0",
   "extends": "default",
   "description": "Nach dem Leitfaden für schriftliche Arbeiten im Bachelorstudium Philosophie (9/2021): Titelblatt, Plagiatserklärung, Inhaltsverzeichnis, 12 pt Tinos (wie Times New Roman), 1,5 Zeilen, Fußnoten 10 pt einzeilig, Literaturverzeichnis mit hängendem Einzug.",

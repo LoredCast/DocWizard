@@ -9,7 +9,8 @@ the ``render.fast_lane`` slots, so HTML and Typst previews never wait behind a
 queue of LaTeX builds. Each person renders ``render.user_previews`` previews at
 a time and has at most ``render.user_exports`` exports in flight; optional token
 buckets (``render.per_user_rpm``, ``render.latex_daily_limit``) bound how much
-one person can render. LaTeX and the time limit can be set per project owner.
+one person can render. LaTeX, the time limit, the priority in the queue and the
+render time per month can be set per project owner.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import heapq
+import itertools
 import json
 import re
 import logging
@@ -55,7 +58,13 @@ HEAVY_TARGETS = {"pdf-latex"}
 DURATION_BUCKETS = (0.5, 1, 2, 5, 10, 30, 60, 120, 300)
 RATE_MESSAGE = "You're rendering a lot right now. Wait a minute, then try again."
 LATEX_DAILY_MESSAGE = "You've reached today's limit for LaTeX builds. Use the PDF made with Typst, or try again tomorrow."
+TIME_USED_MESSAGE = ("This month's render time on the server is used up. PDFs made in your browser and exports without "
+                     "LaTeX still work.")
 EXPORT_LIMIT_MESSAGE = "Wait for your other exports to finish, then try again."
+
+
+def this_month() -> str:
+    return time.strftime("%Y-%m", time.gmtime())
 
 
 class _PerKey:
@@ -83,6 +92,44 @@ class _PerKey:
             if not self._users[key]:
                 del self._users[key]
                 del self._sems[key]
+
+
+class Slots:
+    """A semaphore whose waiters go by rank instead of arrival, lowest first (§9.2)."""
+
+    def __init__(self, size: int):
+        self.free = size
+        self._waiting: list[tuple[float, int, asyncio.Future]] = []
+        self._order = itertools.count()
+
+    async def acquire(self, rank: float) -> None:
+        if self.free > 0:
+            self.free -= 1
+            return
+        fut = asyncio.get_running_loop().create_future()
+        heapq.heappush(self._waiting, (rank, next(self._order), fut))
+        try:
+            await fut
+        except asyncio.CancelledError:
+            if fut.done() and not fut.cancelled():
+                self.release()  # the slot was handed over just as the job was cancelled
+            raise
+
+    def release(self) -> None:
+        while self._waiting:
+            fut = heapq.heappop(self._waiting)[2]
+            if not fut.done():
+                fut.set_result(None)
+                return
+        self.free += 1
+
+    @contextlib.asynccontextmanager
+    async def hold(self, rank: float):
+        await self.acquire(rank)
+        try:
+            yield
+        finally:
+            self.release()
 
 
 class RenderStats:
@@ -153,19 +200,23 @@ class Renderer:
         # Each worker runs ``concurrency`` jobs at once (give it the same --concurrency).
         total = max(1, cfg.concurrency) * len(self.worker)
         fast = max(0, min(cfg.fast_lane * len(self.worker), total - 1))
-        self.sem = asyncio.Semaphore(total)
-        self.heavy = asyncio.Semaphore(total - fast)
+        self.sem = Slots(total)
+        self.heavy = Slots(total - fast)
         self.previews = _PerKey(cfg.user_previews)
 
     @contextlib.asynccontextmanager
-    async def slot(self, target: str):
+    async def slot(self, target: str, priority: int = 0):
         """Wait for a render slot. Heavy jobs first take a heavy slot, so they queue among themselves
-        and the fast lane stays free for the rest."""
+        and the fast lane stays free for the rest.
+
+        Each step of *priority* counts like having waited ``render.priority_seconds`` longer, so jobs
+        with priority go first in a short queue and nobody waits forever in a long one."""
+        rank = time.monotonic() - priority * self.cfg.render.priority_seconds
         self.queued += 1
         waiting = True
         try:
-            async with self.heavy if target in HEAVY_TARGETS else contextlib.nullcontext():
-                async with self.sem:
+            async with self.heavy.hold(rank) if target in HEAVY_TARGETS else contextlib.nullcontext():
+                async with self.sem.hold(rank):
                     self.queued -= 1
                     waiting = False
                     yield
@@ -209,17 +260,39 @@ class Renderer:
             self._latex_today[actor] = (day, n + 1)
 
     async def owner_policy(self, project_id: str) -> dict:
-        """What the project's owner may render: LaTeX or not, and the time limit."""
+        """What the project's owner may render: LaTeX or not, the time limit, the place in the queue and
+        whether this month's render time is used up."""
         row = await self.app.db.fetchone(
-            "SELECT u.instance_role, u.allow_latex, u.render_timeout_seconds, u.email_verified_at FROM projects p"
-            " JOIN users u ON u.id = p.owner_id WHERE p.id = ?", (project_id,))
+            "SELECT u.id, u.instance_role, u.allow_latex, u.render_timeout_seconds, u.email_verified_at,"
+            " u.render_priority, u.render_seconds_month, (SELECT seconds FROM render_usage r WHERE r.user_id = u.id"
+            " AND r.month = ?) AS used FROM projects p JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
+            (this_month(), project_id))
         cfg = self.cfg.render
         if row is None:
-            return {"latex": cfg.allow_latex, "timeout": cfg.timeout_seconds, "unverified": False}
-        return {"latex": cfg.allow_latex if row["allow_latex"] is None else bool(row["allow_latex"]),
+            return {"latex": cfg.allow_latex, "timeout": cfg.timeout_seconds, "unverified": False, "owner": None,
+                    "priority": 0, "time_used": False}
+        budget = cfg.monthly_seconds if row["render_seconds_month"] is None else row["render_seconds_month"]
+        return {"owner": row["id"], "priority": row["render_priority"],
+                "time_used": 0 < budget <= (row["used"] or 0),
+                "latex": cfg.allow_latex if row["allow_latex"] is None else bool(row["allow_latex"]),
                 "timeout": row["render_timeout_seconds"] or cfg.timeout_seconds,
                 "unverified": bool(self.app.policy("require_email_verification") and row["instance_role"] != "admin"
                                    and row["email_verified_at"] is None)}
+
+    async def charge_time(self, owner: int | None, seconds: float) -> None:
+        """Count what a render took on the server towards its project owner's month."""
+        if owner is None:
+            return
+        await self.app.db.execute(
+            "INSERT INTO render_usage(user_id, month, seconds, renders) SELECT id, ?, ?, 1 FROM users WHERE id = ?"
+            " ON CONFLICT(user_id, month) DO UPDATE SET seconds = seconds + excluded.seconds, renders = renders + 1",
+            (this_month(), seconds, owner))
+
+    def check_time(self, policy: dict, target: str, preview: bool) -> None:
+        """With the month's time used up, LaTeX and server previews stop. The other exports are quick
+        and stay, so everyone can always get their work out."""
+        if policy["time_used"] and (preview or target in HEAVY_TARGETS):
+            raise self._limited("render_time_used", TIME_USED_MESSAGE)
 
     @staticmethod
     def check_latex_allowed(policy: dict) -> None:
@@ -369,6 +442,7 @@ class Renderer:
         policy = await self.owner_policy(project["id"])
         if target in HEAVY_TARGETS:
             self.check_latex_allowed(policy)
+        self.check_time(policy, target, slot is not None)
         if key in self._inflight:  # started while the policy was read
             return await asyncio.shield(self._inflight[key])
         seq = None
@@ -379,7 +453,7 @@ class Renderer:
         fut = asyncio.get_running_loop().create_future()
         self._inflight[key] = fut
         try:
-            async with self.slot(target):
+            async with self.slot(target, policy["priority"]):
                 if slot is not None and self._latest.get(slot) != seq:
                     fut.set_result(None)
                     return None  # a newer request for the same build replaced this one
@@ -388,7 +462,8 @@ class Renderer:
                 if target in HEAVY_TARGETS:
                     self.check_latex_quota(actor, charge=True)
                 result = await self._timed(target, self._run(key, project["id"], target, layout, inputs, options,
-                                                             snap, lang=lang, timeout=policy["timeout"]))
+                                                             snap, lang=lang, timeout=policy["timeout"],
+                                                             owner=policy["owner"]))
             result.version = version
             fut.set_result(result)
             return result
@@ -489,7 +564,7 @@ class Renderer:
 
     async def _run(self, key: str, project_id: str, target: str, layout: Layout, inputs: list[str],
                    options: dict, snap: jobs.ProjectSnapshot, layout_folder: str = "layouts",
-                   lang: str | None = None, timeout: int | None = None) -> RenderResult:
+                   lang: str | None = None, timeout: int | None = None, owner: int | None = None) -> RenderResult:
         dest = self.renders_dir / key
         output = jobs.OUTPUTS[target]
         if target == "md-source":
@@ -504,18 +579,18 @@ class Renderer:
             return self._finish(key, project_id, target, "ok", [], dest)
         async with self.worker.lease() as worker:
             return await self._run_on(worker, key, project_id, target, layout, inputs, options, snap,
-                                      layout_folder, lang, timeout)
+                                      layout_folder, lang, timeout, owner)
 
     async def _run_on(self, worker, key: str, project_id: str, target: str, layout: Layout, inputs: list[str],
                       options: dict, snap: jobs.ProjectSnapshot, layout_folder: str, lang: str | None,
-                      timeout: int | None) -> RenderResult:
+                      timeout: int | None, owner: int | None = None) -> RenderResult:
         dest = self.renders_dir / key
         output = jobs.OUTPUTS[target]
         job_id = jobs.new_job_id()
         job_dir = worker.run_dir / job_id
         layout_dir = await asyncio.to_thread(self.app.layouts.cached_dir, layout, layout_folder)
         approved = self.app.layouts.filters_approved(layout)
-        steps, copies = jobs.pandoc_steps(layout, layout_dir, target, inputs, options, approved)
+        steps, copies = jobs.pandoc_steps(layout, layout_dir, target, inputs, options, approved, snap.texts)
         meta = jobs.metadata(layout, options, inputs, layout_dir, lang=lang)
         seconds = timeout or self.cfg.render.timeout_seconds
         limits = {"cpu_seconds": seconds, "memory_mb": self.cfg.render.memory_mb,
@@ -544,6 +619,8 @@ class Renderer:
                 worker.down_until = time.monotonic() + 15
                 return RenderResult(key, "error", target, output,
                                     [{"severity": "error", "message": str(exc)}], project_id=project_id)
+            finally:
+                await self.charge_time(owner, time.monotonic() - started)
             status = reply.get("status", "error")
             diagnostics = reply.get("diagnostics", [])
             log.info("render", extra=fields(target=target, status=status, project=project_id,
@@ -763,6 +840,15 @@ class Renderer:
         return job
 
     # -- maintenance ---------------------------------------------------------
+    def forget_project(self, project_id: str) -> None:
+        """Delete everything rendered from a project."""
+        for meta in self.renders_dir.glob("*/meta.json"):
+            try:
+                if json.loads(meta.read_text()).get("project_id") == project_id:
+                    shutil.rmtree(meta.parent, ignore_errors=True)
+            except (OSError, ValueError):
+                continue
+
     async def evict(self, max_bytes: int = 2_000_000_000) -> None:
         """Least-recently-used eviction of the render cache."""
         def work():

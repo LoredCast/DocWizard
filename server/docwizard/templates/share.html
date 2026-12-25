@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ link.project_name }} · DocWizard{% endblock %}
+{% block title %}{{ link.project_name }} – DocWizard{% endblock %}
 {% block content %}
 <section class="narrow">
   <p>{{ _("You were invited to {project} as {role}.", project=link.project_name, role=_("an editor") if link.role == "editor" else _("a commenter") if link.role == "commenter" else _("a viewer")) }}</p>

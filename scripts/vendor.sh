@@ -23,18 +23,25 @@ PACKAGES="
 @lezer/markdown@1.8.3
 temml@0.14.1
 pdfjs-dist@4.10.38
+@noble/hashes@2.5.1
 "
 ESBUILD=esbuild@0.28.2
 
 cd "$WORK"
 npm init -y >/dev/null
 # shellcheck disable=SC2086
-npm install --no-audit --no-fund --omit=optional --save-exact $PACKAGES $ESBUILD >/dev/null
+npm install --no-audit --no-fund --omit=optional --save-exact $PACKAGES >/dev/null
+# esbuild's program is an optional package of its own.
+npm install --no-audit --no-fund --save-exact $ESBUILD >/dev/null
 cp "$ROOT/scripts/vendor-entry.js" entry.js
 
-mkdir -p "$VENDOR/temml" "$VENDOR/pdfjs"
+mkdir -p "$VENDOR/temml" "$VENDOR/pdfjs" "$VENDOR/noble"
 npx esbuild entry.js --bundle --minify --format=esm --target=es2022 \
   --legal-comments=none --outfile="$VENDOR/codemirror.js"
+echo 'export { argon2id } from "@noble/hashes/argon2.js";' > argon2.js
+npx esbuild argon2.js --bundle --minify --format=esm --target=es2022 \
+  --legal-comments=none --outfile="$VENDOR/noble/argon2.mjs"
+cp node_modules/@noble/hashes/LICENSE "$VENDOR/noble/LICENSE"
 cp node_modules/temml/dist/temml.mjs "$VENDOR/temml/temml.mjs"
 cp node_modules/temml/LICENSE "$VENDOR/temml/LICENSE"
 cp node_modules/pdfjs-dist/build/pdf.min.mjs "$VENDOR/pdfjs/pdf.min.mjs"
@@ -61,6 +68,6 @@ cp node_modules/pdfjs-dist/LICENSE "$VENDOR/pdfjs/LICENSE"
     console.log([...seen.values()].sort().join("\n"));'
   echo "# sha256 file"
   cd "$VENDOR"
-  sha256sum codemirror.js temml/temml.mjs pdfjs/pdf.min.mjs pdfjs/pdf.worker.min.mjs
+  sha256sum codemirror.js temml/temml.mjs pdfjs/pdf.min.mjs pdfjs/pdf.worker.min.mjs noble/argon2.mjs
 } > "$VENDOR/MANIFEST"
 echo "Wrote $VENDOR/MANIFEST"

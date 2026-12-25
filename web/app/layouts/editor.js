@@ -306,7 +306,7 @@ function refreshMarks() {
   for (const group of $$(".design-group", form)) {
     const n = $$(".design-field.changed", group).length;
     const count = $(".group-count", group);
-    if (count) count.textContent = n ? ` · ${t("{n} changed", { n })}` : "";
+    if (count) count.textContent = n ? ` (${t("{n} changed", { n })})` : "";
   }
   for (const sample of $$(".font-sample", form)) {
     const key = sample.closest(".design-field").dataset.key;
@@ -393,7 +393,7 @@ async function save() {
     dirty = false;
     saveStatus.textContent = t("Saved");
     for (const node of $$("[data-layout-title]")) node.textContent = saved.name;
-    document.title = `${saved.name} · DocWizard`;
+    document.title = `${saved.name} – DocWizard`;
   } catch (err) {
     saveButton.disabled = false;
     saveStatus.textContent = "";

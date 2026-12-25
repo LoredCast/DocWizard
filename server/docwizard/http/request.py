@@ -106,7 +106,8 @@ class Request:
 
     @property
     def wants_json(self) -> bool:
-        return self.path.startswith("/api/")
+        """API calls, and forms a script sends for their answer rather than a new page."""
+        return self.path.startswith("/api/") or self.headers.get("accept") == "application/json"
 
     # -- bodies ---------------------------------------------------------
     async def body(self, limit: int = DEFAULT_BODY_LIMIT) -> bytes:

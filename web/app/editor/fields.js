@@ -52,7 +52,7 @@ export class LayoutFields {
           : p.as === "surname" ? t("as the surname")
             : p.label ? t("after “{label}”", { label: p.label.trim() }) : "";
       return how ? `${at}, ${how}` : at;
-    }).join(" · ");
+    }).join("; ");
   }
 }
 

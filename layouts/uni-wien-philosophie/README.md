@@ -1,4 +1,4 @@
-# Universität Wien · Philosophie
+# Universität Wien, Philosophie
 
 Nach dem *Leitfaden für schriftliche Arbeiten im Bachelorstudium Philosophie* (Version 9/2021):
 
