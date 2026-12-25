@@ -2408,5 +2408,6 @@
  "No LaTeX file in this project has \\documentclass, so there's nothing to build.": "Aucun fichier LaTeX de ce projet ne contient \\documentclass, il n'y a donc rien à compiler.",
  "This server has no LaTeX for the browser, and it can't read encrypted projects. You can edit here and build the project elsewhere from its .zip.": "Ce serveur n'a pas de LaTeX pour le navigateur et ne peut pas lire les projets chiffrés. Vous pouvez écrire ici et compiler le projet ailleurs à partir de son .zip.",
  "Unknown start.": "Ce modèle de départ n'existe pas.",
- "This project has no document to render.": "Ce projet n'a aucun document à mettre en page."
+ "This project has no document to render.": "Ce projet n'a aucun document à mettre en page.",
+ "The document is empty, so there is no page to show yet": "Le document est vide, il n'y a donc pas encore de page à afficher"
 }

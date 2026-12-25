@@ -255,6 +255,10 @@ function diagnosticsOf(lines) {
       out.push(d);
     }
   }
+  // An empty document isn't a mistake, but there is no PDF to show for it either.
+  if (!out.some((d) => d.severity === "error") && lines.some((l) => l.startsWith("No pages of output"))) {
+    out.unshift({ tool: "latex", severity: "error", message: "No pages of output." });
+  }
   return out.slice(0, 100);
 }
 

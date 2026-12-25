@@ -140,3 +140,12 @@ async def test_publishing_a_latex_document(rapp, rclient):  # noqa: F811
         assert "data:image/svg+xml" in page.text  # the drawing, made by LaTeX
         pdf = await readers.get("/waves/document.pdf")
         assert pdf.status == 200 and pdf.body.startswith(b"%PDF")
+
+
+@pytest.mark.skipif(not HAS_LATEX, reason="needs latexmk")
+async def test_an_empty_document_says_so(rapp, rclient):  # noqa: F811
+    made = await create(rclient, "empty")
+    project = dict(await rapp.db.fetchone("SELECT * FROM projects WHERE id = ?", (made["id"],)))
+    res = await rapp.renderer.render(project, "pdf-latex", doc_path="main.tex")
+    assert res.status == "error"
+    assert [d["message"] for d in res.diagnostics if d["severity"] == "error"] == ["No pages of output."]

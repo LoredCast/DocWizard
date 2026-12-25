@@ -1075,6 +1075,9 @@ function requestPreview(delay) {
 // The first error next to the preview, and LaTeX's all below the text.
 function showProblems(diagnostics = [], from = pdfTarget) {
   const diag = $("#diagnostic");
+  // An empty document is no mistake.
+  const empty = diagnostics.some((d) => /^No pages of output/.test(d.message));
+  if (empty) diagnostics = [];
   const errors = diagnostics.filter((d) => d.severity === "error");
   if (isLatex && from === "pdf-latex") problems.rendered(view.state.doc.length ? diagnostics : []);
   if (errors.length) {
@@ -1084,7 +1087,7 @@ function showProblems(diagnostics = [], from = pdfTarget) {
     diag.className = "diagnostic-error";
     diag.title = errors.map((e) => e.message).join("\n");
   } else {
-    diag.textContent = "";
+    diag.textContent = empty ? t("The document is empty, so there is no page to show yet") : "";
     diag.className = "";
     diag.title = "";
   }
