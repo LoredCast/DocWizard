@@ -54,6 +54,16 @@ ORPHAN_AGE = 60
 # kpathsea settings for TeX (§9.6), in a texmf.cnf of the job's own that kpathsea reads before the
 # system one: no reading or writing outside the job directory (TEXMFOUTPUT) or of dot files, and no
 # shell escape. The same values are also set in the environment, which takes precedence.
+#
+# LuaTeX applies openin_any to Lua's io.open as well, and its font loader opens TeX's own files by their full
+# path, so under "p" it can't start. Its engines therefore get TEX_TREES as the folder absolute paths may lead
+# into: files of installed packages, the same in every container. What latexmk writes is allowed by
+# TEXMF_OUTPUT_DIRECTORY, which the engines set themselves.
+TEX_TREES = "/usr/share"
+# LuaTeX's font cache: a folder in the job's src/, named relative to it because "p" refuses the job's full path.
+# It starts as a copy of the list of fonts made with the image (deploy/latex_fonts.sh).
+TEX_CACHE = "_texmf-cache"
+TEX_CACHE_SEED = "/usr/share/docwizard-tex"
 TEXMF_CNF = "% Written by the DocWizard render worker for this job.\nopenin_any = p\nopenout_any = p\nshell_escape = f\n"
 SHARED_FONTS_DIR = "/usr/local/share/docwizard/fonts"
 # Removes symlinks that lead out of the job directory, run as the job's user before Typst and TeX
@@ -69,6 +79,16 @@ for base, dirs, files in os.walk(root):
             if target != root and not target.startswith(root + os.sep):
                 os.unlink(path)
                 print(os.path.relpath(path, root))
+"""
+# Exits with 0 if argv[2] is a complete PDF inside the job directory argv[1].
+HAS_PDF = """
+import os, stat, sys
+root, path = os.path.realpath(sys.argv[1]), os.path.join(sys.argv[1], sys.argv[2])
+if not os.path.realpath(path).startswith(root + os.sep) or not stat.S_ISREG(os.lstat(path).st_mode):
+    sys.exit(1)
+with open(path, "rb") as f:
+    f.seek(-1024, os.SEEK_END)
+    sys.exit(b"%%EOF" not in f.read())
 """
 # Bytes on disk that belong to a job, measured as the job's user, because the supervisor can't look into
 # its directories: the job directory, the user's files in /tmp and /dev/shm, and files that are deleted
@@ -364,21 +384,17 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
     return diags[:MAX_DIAG]
 
 
-def _has_pdf(job_dir: Path, name: object) -> bool:
-    """Whether a build that reported errors still made its PDF, a regular file inside the job."""
+def _has_pdf(job_dir: Path, name: object, uid: int | None) -> bool:
+    """Whether a build that reported errors still made its PDF, a regular file inside the job. Looked up as
+    the job's user: the supervisor can't see into a job's directories."""
     if not isinstance(name, str) or not name:
         return False
-    path = job_dir / name
-    if not _inside(str(path), [os.path.realpath(job_dir)]):
-        return False
     try:
-        if not stat.S_ISREG(os.lstat(path).st_mode):
-            return False
-        with open(path, "rb") as f:
-            f.seek(-1024, os.SEEK_END)
-            return b"%%EOF" in f.read()
-    except OSError:
+        res = subprocess.run([sys.executable, "-I", "-c", HAS_PDF, str(job_dir), name], capture_output=True, timeout=10,
+                             **({"user": uid, "group": uid, "extra_groups": []} if uid else {}))
+    except (OSError, subprocess.SubprocessError):
         return False
+    return res.returncode == 0
 
 
 class Worker:
@@ -431,6 +447,11 @@ class Worker:
                         "diagnostics": [{"severity": "error", "message": str(exc)}]}
             for d in ("home", "tmp", "out", "texmf-cnf"):
                 (job_dir / d).mkdir(exist_ok=True)
+            if any(s.get("tool") == "latexmk" for s in job.get("steps", [])) and not os.path.lexists(job_dir / "src" / TEX_CACHE):
+                if os.path.isdir(TEX_CACHE_SEED):
+                    shutil.copytree(TEX_CACHE_SEED, job_dir / "src" / TEX_CACHE)
+                else:
+                    (job_dir / "src" / TEX_CACHE).mkdir()
             cnf = job_dir / "texmf-cnf" / "texmf.cnf"
             cnf.unlink(missing_ok=True)
             cnf.write_text(TEXMF_CNF)
@@ -469,6 +490,8 @@ class Worker:
             "TEXMFCNF": f"{job_dir}/texmf-cnf:",
             "TYPST_PACKAGE_CACHE_PATH": str(self.cache_dir / "typst-packages"),
             "TEXMFOUTPUT": str(job_dir),
+            "TEXMFOUTPUT_lualatex": TEX_TREES, "TEXMFOUTPUT_xelatex": TEX_TREES,
+            "TEXMFCACHE": TEX_CACHE,
             "max_print_line": "1000",  # messages on one line each, for parse_diagnostics
         }
         diagnostics: list[dict] = []
@@ -527,7 +550,7 @@ class Worker:
             if tool == "latexmk":  # TeX reports errors on stdout
                 text = stdout.decode("utf-8", "replace") + "\n" + text
             diagnostics += parse_diagnostics(tool, text)
-            if proc.returncode != 0 and _has_pdf(job_dir, step.get("keep_going")) \
+            if proc.returncode != 0 and _has_pdf(job_dir, step.get("keep_going"), uid) \
                     and any(d["severity"] == "error" for d in diagnostics):
                 continue  # a PDF with mistakes in it, and the list of them
             if proc.returncode != 0:

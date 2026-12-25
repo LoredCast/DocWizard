@@ -81,6 +81,8 @@ def pandoc_options(args: list[str], layout_dir: str) -> dict:
             opts["filters"].append({"type": "citeproc"})
         elif a == "--toc":
             opts["table-of-contents"] = True
+        elif a == "--reference-doc":
+            opts["reference-doc"], i = path(nxt), i + 1
         elif a == "--template":
             opts["template"], i = path(nxt), i + 1
         elif a == "-o":
@@ -99,9 +101,10 @@ def _file_entry(data: bytes) -> dict:
 
 
 def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapshot, layout, options: dict,
-              inputs: list[str], layout_dir: Path, approved: bool) -> dict:
-    steps, _ = jobs.pandoc_steps(layout, layout_dir, "pdf-typst", inputs, options, approved)
-    if len(steps) != 2 or steps[0]["tool"] != "pandoc" or steps[1]["tool"] != "typst":
+              inputs: list[str], layout_dir: Path, approved: bool, target: str = "pdf-typst") -> dict:
+    steps, _ = jobs.pandoc_steps(layout, layout_dir, target, inputs, options, approved)
+    tools = ["pandoc", "typst"] if target == "pdf-typst" else ["pandoc"]
+    if [s["tool"] for s in steps] != tools:
         raise bad_request("This document can't be previewed in the browser.")
     L = str(layout_dir)
     pandoc = pandoc_options(steps[0]["args"], L)
@@ -154,7 +157,7 @@ def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapsh
         "project": project["id"],
         "doc": doc_path,
         "inputs": inputs,
-        "pandoc": {**pandoc, "output-file": "src/.docwizard.typ",
+        "pandoc": {**pandoc, "output-file": "src/.docwizard.typ" if target == "pdf-typst" else "out.docx",
                    "input-files": [f"src/{p}" for p in pandoc["input-files"]],
                    "resource-path": [("src" if p == "." else p) for p in pandoc.get("resource-path", ["."])]},
         "typst": {"main": "src/.docwizard.typ",

@@ -128,7 +128,7 @@ async def test_tex_gets_a_paranoid_texmf_cnf_and_no_links_out(shared, monkeypatc
     _fake_tool(tmp_path, monkeypatch, "latexmk", (
         "import json, os\n"
         "cnf = os.environ['TEXMFCNF'].split(':')[0] + '/texmf.cnf'\n"
-        "json.dump({k: os.environ.get(k) for k in ('TEXMFCNF', 'openin_any', 'openout_any', 'shell_escape')}"
+        "json.dump({k: os.environ.get(k) for k in ('TEXMFCNF', 'openin_any', 'openout_any', 'shell_escape', 'TEXMFOUTPUT', 'TEXMFOUTPUT_lualatex')}"
         " | {'cnf': open(cnf).read(), 'files': sorted(os.listdir('.'))}, open('../out/seen.json', 'w'))\n"))
     worker, job_id, job_dir = _job(tmp_path, [{"tool": "latexmk", "args": ["main.tex"]}])
     secret = tmp_path / "secret.txt"
@@ -142,10 +142,12 @@ async def test_tex_gets_a_paranoid_texmf_cnf_and_no_links_out(shared, monkeypatc
     seen = json.loads((job_dir / "out" / "seen.json").read_text())
     assert seen["TEXMFCNF"] == f"{job_dir}/texmf-cnf:"
     assert (seen["openin_any"], seen["openout_any"], seen["shell_escape"]) == ("p", "p", "f")
+    # LuaTeX's font loader opens TeX's own files by full path, which "p" allows below this folder only.
+    assert (seen["TEXMFOUTPUT"], seen["TEXMFOUTPUT_lualatex"]) == (str(job_dir), "/usr/share")
     for line in ("openin_any = p", "openout_any = p", "shell_escape = f"):
         assert line in seen["cnf"]
     # Links leading out of the job are gone before TeX starts; links inside it stay.
-    assert seen["files"] == ["inside.tex", "main.tex"]
+    assert seen["files"] == ["_texmf-cache", "inside.tex", "main.tex"]
 
 
 def test_typst_is_confined_to_the_job(shared):

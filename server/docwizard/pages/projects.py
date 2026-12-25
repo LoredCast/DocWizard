@@ -15,7 +15,7 @@ from ..api.projects import (GUEST_FORBIDDEN, create_project_with_starter, empty_
                             rename_file, restore_file, trash_file)
 from ..auth import passwords, permissions
 from ..http.request import HTTPError, Request, not_found
-from ..http.response import Response, redirect
+from ..http.response import Response, json_response, redirect
 from ..http.templates import script_json
 from ..projects import files
 from ..projects import service as svc
@@ -25,6 +25,22 @@ from ..sharing import links
 
 def doc_url(project_id: str, path: str) -> str:
     return f"/p/{project_id}/{quote(path)}"
+
+
+# The project page's tabs (§25.6), and where each of its forms leads back to: a tab and a section to open.
+TABS = ("files", "activity", "settings")
+PLACES = {"layout": ("settings", "layout"), "language": ("settings", "layout"), "build-inputs": ("settings", "build"),
+          "add-word": ("settings", "dictionary"), "remove-word": ("settings", "dictionary"),
+          "add-member": ("settings", "members"), "remove-member": ("settings", "members"), "sharing": ("settings", "members"),
+          "create-link": ("settings", "share"), "revoke-link": ("settings", "share"),
+          "restore-file": ("files", "trash"), "empty-trash": ("files", "trash"),
+          "organize": ("settings", "organize"), "rename": ("settings", "project"), "delete": ("settings", "project")}
+
+
+def project_place(pid: str, action: str | None, **query: str) -> str:
+    tab, section = PLACES.get(action or "", ("files", ""))
+    params = {**({"tab": tab} if tab != "files" else {}), **({"open": section} if section else {}), **query}
+    return f"/p/{pid}" + (f"?{urlencode(params)}" if params else "") + (f"#{section}" if section else "")
 
 
 # -- Organizing the home page (§6.2) ------------------------------------------
@@ -129,6 +145,7 @@ def register(app) -> None:
 
         recent, projects, inbox, unread = await app.db.read(load)
         storage = await app.quotas.usage(uid)
+        encrypted = await app.db.fetchone("SELECT COUNT(*) AS n FROM encrypted_members WHERE user_id = ?", (uid,))
         # Mirrored into IndexedDB so the offline home page can list them (§6.5).
         mirror = [{"docId": d["id"], "url": doc_url(d["project_id"], d["path"]), "path": d["path"],
                    "project": d["project"], "openedAt": d["opened_at"], "pinned": bool(d["pinned"])} for d in recent]
@@ -148,7 +165,8 @@ def register(app) -> None:
         for i, d in enumerate(recent):
             d["hidden"] = i >= RECENT_SHOWN and not all_recent
         show_archived = flt["archived"]
-        return app.page(req, "home.html", recent=recent, projects=projects, layouts=app.layouts.visible(uid),
+        return app.page(req, "home.html", encrypted_offered=app.cfg.security.encrypted_projects,
+                        encrypted_count=encrypted["n"], recent=recent, projects=projects, layouts=app.layouts.visible(uid),
                         by_id=by_id, all_tags=tags, used_layouts=[(i, layout_names.get(i, i)) for i in used_layouts],
                         layout_names=layout_names, show_archived=show_archived, flt=flt,
                         sort_url=lambda key: filter_url(flt, sort=_next_sort(flt["sort"], key)),
@@ -165,6 +183,9 @@ def register(app) -> None:
 
     async def new_project(req: Request) -> Response:
         form = await req.form()
+        if form.get("encrypt"):
+            # The browser makes encrypted projects itself (§15.1); never make a readable one instead.
+            return redirect("/?error=" + quote("Encrypted projects are made in your browser. Reload the page and try again."))
         layout = form.get("layout") or app.policy("default_layout")
         if not app.layouts.usable(layout, req.user):
             layout = app.policy("default_layout")
@@ -226,7 +247,9 @@ def register(app) -> None:
             sync = public_target(await app.db.fetchone("SELECT * FROM sync_targets WHERE project_id = ?",
                                                        (project["id"],)))
             sync_options = sync_kinds(app)
-        return app.page(req, "project.html", project=project, role=role, tree=tree, members=members, trash=trash,
+        tab = "activity" if req.query.get("activity") == "more" else req.query.get("tab")
+        tabs = [t for t in TABS if t == "files" or (t == "activity" and not guest) or (t == "settings" and (may_edit or not guest))]
+        return app.page(req, "project.html", encrypted_offered=app.cfg.security.encrypted_projects, tabs=tabs, tab=tab if tab in tabs else "files", opened=req.query.get("open"), project=project, role=role, tree=tree, members=members, trash=trash,
                         home_state=home_state,
                         build_inputs=build_inputs if isinstance(build_inputs, list) else [build_inputs],
                         may_sync=may_sync, sync=sync, sync_options=sync_options,
@@ -241,7 +264,6 @@ def register(app) -> None:
         pid = req.param("project")
         form = await req.form()
         action = form.get("action")
-        back = f"/p/{pid}"
         try:
             if action == "new-document":
                 project, _ = await project_access(app, req, pid, "edit")
@@ -297,12 +319,11 @@ def register(app) -> None:
             elif action == "create-link":
                 project, role = await project_access(app, req, pid, "share")
                 url = await create_share_link(app, req, project, role, form)
-                return redirect(back + "?link=" + quote(url) + "#share")
+                return redirect(project_place(pid, action, link=url))
             elif action == "revoke-link":
                 await project_access(app, req, pid, "share")
                 lid = form.get("link_id", "")
                 await app.db.write(lambda c: links.revoke(c, pid, int(lid) if lid.isdigit() else -1))
-                return redirect(back + "#share")
             elif action == "rename-file":
                 await project_access(app, req, pid, "edit")
                 new = form.get("new_path", "").strip()
@@ -321,20 +342,17 @@ def register(app) -> None:
                 restored = await restore_file(app, pid, kind, form.get("doc_id") or form.get("path", ""),
                                               form.get("deleted_at", ""))
                 await activity.log(app, pid, "restore", req, path=restored, doc_id=form.get("doc_id") or None)
-                return redirect(back + "#trash")
             elif action == "empty-trash":
                 project, _ = await project_access(app, req, pid, "delete_project")
                 result = await empty_trash(app, pid, project["owner_id"])
                 await app.db.execute("INSERT INTO audit_log(actor, action, target, meta_json)"
                                      " VALUES (?, 'trash.empty', ?, ?)", (f"user:{req.user.id}", pid, json.dumps(result)))
-                return redirect(back + "#trash")
             elif action == "build-inputs":
                 await project_access(app, req, pid, "change_layout")
                 inputs = [files.normalize(line.strip()) for line in form.get("inputs", "").splitlines() if line.strip()]
                 if len(inputs) > 200:
                     raise ValueError("Use at most 200 build inputs.")
                 await app.db.write(lambda c: svc.update_project(c, pid, build_inputs=inputs or None))
-                return redirect(back + "#build")
             elif action in ("add-word", "remove-word"):
                 # The project's spelling dictionary (§6.8).
                 await project_access(app, req, pid, "edit")
@@ -346,7 +364,6 @@ def register(app) -> None:
                         await remove_word(app, pid, uid, "project", form.get("word", ""))
                 except HTTPError as exc:
                     raise ValueError(exc.message) from None
-                return redirect(back + "#dictionary")
             elif action == "delete":
                 await project_access(app, req, pid, "delete_project")
                 await app.db.write(lambda c: svc.delete_project(c, pid))
@@ -354,12 +371,15 @@ def register(app) -> None:
             else:
                 raise HTTPError(400, "bad_request", "Unknown action.")
         except (ValueError, files.PathError) as exc:
-            return redirect(back + "?error=" + quote(str(exc)))
+            if req.wants_json:
+                raise HTTPError(400, "bad_request", str(exc)) from None
+            return redirect(project_place(pid, action, error=str(exc)))
         except HTTPError as exc:
-            if exc.status != 413:
+            if exc.status != 413 or req.wants_json:
                 raise
-            return redirect(back + "?error=" + quote(exc.message))
-        return redirect(back)
+            return redirect(project_place(pid, action, error=exc.message))
+        # Settings that save themselves (web/app/project.js) need no new page.
+        return json_response({"ok": True}) if req.wants_json else redirect(project_place(pid, action))
 
     async def pin(req: Request) -> Response:
         doc_id = req.param("doc")

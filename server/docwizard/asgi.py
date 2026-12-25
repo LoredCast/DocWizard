@@ -125,6 +125,9 @@ class App:
         from .projects.quota import Quotas
 
         self.quotas = Quotas(self)
+        from .encrypted.live import Live
+
+        self.encrypted = Live(self)
         self._ws_handler = Hub(self)
         pages.register(self)
         api.register(self)

@@ -13,14 +13,24 @@ RUN python3 -I /tmp/fetch_tools.py && rm /tmp/fetch_tools.py && pandoc --version
 RUN apt-get update && apt-get install -y --no-install-recommends graphviz \
  && rm -rf /var/lib/apt/lists/* && dot -V
 
-# LaTeX (latexmk with LuaLaTeX) for LaTeX projects and the "PDF via LaTeX" export. About 400 MB;
-# build with --build-arg WITH_LATEX=0 to leave it out.
+# LaTeX for LaTeX projects and the "PDF via LaTeX" export: latexmk with pdfLaTeX, LuaLaTeX and XeLaTeX, biber,
+# and what journals, theses and CVs commonly load. About 1.5 GB; build with --build-arg WITH_LATEX=0 to leave
+# it out. texlive-fonts-extra alone is 1.7 GB, so only the families documents often ask for are taken from it.
 ARG WITH_LATEX=1
 RUN if [ "$WITH_LATEX" = "1" ]; then \
-      apt-get update && apt-get install -y --no-install-recommends latexmk texlive-luatex \
-        texlive-latex-recommended texlive-latex-extra lmodern fonts-lmodern \
-      && rm -rf /var/lib/apt/lists/* && latexmk --version | head -1; \
+      apt-get update && apt-get install -y --no-install-recommends latexmk texlive-luatex texlive-xetex \
+        texlive-latex-recommended texlive-latex-extra texlive-plain-generic texlive-science texlive-publishers \
+        texlive-bibtex-extra biber texlive-fonts-recommended lmodern fonts-lmodern tex-gyre \
+        fonts-texgyre fonts-texgyre-math \
+        texlive-lang-german texlive-lang-french texlive-lang-spanish texlive-lang-european \
+        texlive-lang-italian texlive-lang-portuguese \
+      && rm -rf /var/lib/apt/lists/* && latexmk --version && xelatex --version && biber --version; \
     fi
+
+ARG LATEX_FONTS="fontawesome fontawesome5 academicons newtx newpx libertine libertinus-fonts libertinust1math \
+  inconsolata sourcesanspro sourceserifpro sourcecodepro lato opensans raleway ebgaramond crimson xcharter kpfonts"
+COPY deploy/latex_fonts.sh /tmp/latex_fonts.sh
+RUN if [ "$WITH_LATEX" = "1" ]; then sh /tmp/latex_fonts.sh $LATEX_FONTS; fi; rm /tmp/latex_fonts.sh
 
 COPY worker/docwizard_worker.py /opt/docwizard/docwizard_worker.py
 

@@ -1,6 +1,6 @@
 // Organizing the home page (ARCHITECTURE.md §6.2): the filter bar filters and sorts the projects
 // as people type, with the same rules as the server (pages/projects.py), and
-// keeps them in the address; Organize sets a project's tags and archives it, for this person only.
+// keeps them in the address; Settings sets a project's tags and archives it, for this person only.
 import { $, $$, api, t, toast } from "./ui/dom.js";
 
 const form = $("#home-filter");
@@ -151,7 +151,7 @@ function refreshChoices() {
   }
 }
 
-// -- Organize: tags and archive --------------------------------------------
+// -- Settings: tags and archive --------------------------------------------
 const dialog = $("#organize-dialog");
 const tagsInput = $("#organize-tags");
 const picks = $("#organize-picks");
@@ -188,7 +188,7 @@ function showPicks() {
 function openOrganize(row) {
   organizing = row;
   const p = project(row);
-  $("#organize-title").textContent = t("Organize {name}", { name: p.name });
+  $("#organize-title").textContent = t("Settings for {name}", { name: p.name });
   const f = $("#organize-form");
   f.action = `/p/${row.dataset.project}`;
   tagsInput.value = p.tags.join(", ");

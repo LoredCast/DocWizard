@@ -4,11 +4,12 @@ from __future__ import annotations
 
 
 def register(app) -> None:
-    from . import (account, admin, integrations, layouts, lifecycle, misc, offline, oidc, projects, share, sites,
+    from . import (account, admin, encrypted, integrations, layouts, lifecycle, misc, offline, oidc, projects, share, sites,
                    tokens, twostep)
 
     account.register(app)
     admin.register(app)
+    encrypted.register(app)
     integrations.register(app)
     lifecycle.register(app)
     layouts.register(app)

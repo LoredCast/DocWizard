@@ -157,8 +157,104 @@ for (const vp of VIEWPORTS) {
       await page.waitForLoadState("load");
       await page.waitForFunction(() => ![...document.querySelectorAll("tbody a")].some((a) => a.textContent === "chapter-one.md"));
       // It is in the trash, ready to restore.
+      await page.click("#trash > summary");
       assert.ok(await page.locator("#trash").getByText("chapter-one.md").isVisible());
       await noOverflow(page, "project after delete");
+      noProblems(page);
+    });
+
+    test("project page: tabs, folded settings that save themselves, delete asks in place", async () => {
+      await page.goto(projectUrl);
+      const panel = (name) => page.locator(`[data-panel="${name}"]`);
+      const tab = (name) => page.locator(`#project-tabs [data-tab="${name}"]`);
+      assert.ok(await panel("files").isVisible() && !await panel("settings").isVisible());
+      // On phones a file is two lines: its name, then kind, time and size.
+      assert.equal(await panel("files").locator(".row-sub").first().isVisible(), vp.viewport.width <= 640);
+      await tab("settings").click();
+      assert.match(page.url(), /tab=settings$/);
+      assert.ok(await panel("settings").isVisible() && !await panel("files").isVisible());
+      await page.goBack();
+      assert.ok(await panel("files").isVisible());
+      await tab("settings").click();
+
+      // Closed, each section says how it stands.
+      assert.equal(await page.locator("#members .fold-state").textContent(), "Only you");
+      assert.equal(await page.locator("#members .fold-body").isVisible(), false);
+
+      // A change saves itself, says so, and is still there after a reload.
+      const saved = (form) => page.locator(`form:has(input[value="${form}"]) .save-note`);
+      await page.selectOption("#lang-select", "de");
+      await page.waitForFunction(() => document.querySelector("#language .save-note").textContent === "Saved");
+      await page.fill("#tags-input", "draft");
+      await page.press("#tags-input", "Enter");
+      await saved("organize").first().getByText("Saved").waitFor();
+      await page.click("#members > summary");
+      await page.check('[name="editors_can_publish"]');
+      await saved("sharing").getByText("Saved").waitFor();
+      await page.reload();
+      assert.equal(await page.inputValue("#lang-select"), "de");
+      assert.equal(await page.inputValue("#tags-input"), "draft");
+      assert.ok(await page.locator('[name="editors_can_publish"]').isChecked());
+
+      // Without a connection nothing pretends to be saved.
+      await page.context().setOffline(true);
+      await page.selectOption("#lang-select", "fr");
+      await page.locator("#language .save-note.error").getByText("no connection").waitFor();
+      assert.equal(await page.inputValue("#lang-select"), "de");
+      await page.context().setOffline(false);
+      await page.selectOption("#lang-select", "");
+      await page.waitForFunction(() => document.querySelector("#language .save-note").textContent === "Saved");
+      await page.fill("#tags-input", "");
+      await page.press("#tags-input", "Enter");
+      await saved("organize").first().getByText("Saved").waitFor();
+
+      // Everything unfolded: fits, readable, and big enough to tap.
+      await page.evaluate(() => { for (const d of document.querySelectorAll(".project-page details:not(.menu, .confirm)")) d.open = true; });
+      await noOverflow(page, "project settings");
+      await accessible(page, "project settings");
+      if (vp.viewport.width <= 640) {
+        const small = await page.evaluate(() => [...document.querySelectorAll('[data-panel="settings"] :is(button:not(.link), input:not([type=checkbox], [type=hidden]), select)')]
+          .filter((e) => e.offsetWidth > 2 && (e.offsetHeight < 40 || e.offsetHeight > 44)).map((e) => `${e.name || e.textContent.trim()} ${e.offsetHeight}`));
+        assert.deepEqual(small, []);
+      }
+
+      // Deleting asks in place; Cancel takes it back.
+      await page.click(".confirm > summary");
+      assert.ok(await page.locator('.confirm button:text("Yes, delete it")').isVisible());
+      await page.click("[data-close-confirm]");
+      assert.equal(await page.locator('.confirm button:text("Yes, delete it")').isVisible(), false);
+
+      // Links to a section from elsewhere open its tab and unfold it.
+      await page.goto("about:blank");
+      await page.goto(`${projectUrl}#share`);
+      await page.locator("#share .fold-body").waitFor({ state: "visible" });
+      noProblems(page);
+    });
+
+    test("home: the bar is one row, search opens over it on phones", async () => {
+      await page.goto("/");
+      const field = page.locator(".toolbar-search");
+      const shown = () => field.evaluate((e) => getComputedStyle(e).opacity === "1");
+      const phone = vp.viewport.width <= 640;
+      const tops = await page.evaluate(() => [...document.querySelectorAll(".toolbar :is(.wordmark, .search-form, .actions > button, .account-menu summary)")]
+        .map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
+      assert.ok(Math.max(...tops) - Math.min(...tops) <= 2, `one row, got middles at ${tops}`);
+      assert.equal(await shown(), !phone);
+      if (phone) {
+        await page.locator(".search-form").click();
+        assert.ok(await shown());
+        assert.ok((await field.boundingBox()).width > vp.viewport.width - 40, "the open field spans the bar");
+        await page.keyboard.press("Escape");
+        assert.equal(await shown(), false);
+        await page.locator(".search-form").click();
+      } else await field.click();
+      await page.keyboard.type("introduction");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/search\?q=introduction/);
+      assert.equal(await field.inputValue(), "introduction");
+      assert.ok(await shown());
+      await noOverflow(page, "search");
+      await accessible(page, "search");
       noProblems(page);
     });
 

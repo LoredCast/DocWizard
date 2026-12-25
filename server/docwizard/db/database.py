@@ -34,6 +34,7 @@ _ACCESS_CHANGES = {
     "users": ("DELETE", "UPDATE OF active"),
     "project_members": ("DELETE", "UPDATE OF role"),
     "projects": ("DELETE", "UPDATE OF deleted_at"),
+    "encrypted_members": ("DELETE", "UPDATE OF role"),
     "share_links": ("DELETE", "UPDATE OF role, expires_at, revoked_at"),
 }
 
@@ -66,6 +67,8 @@ class Database:
     def open(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._writer_conn = connect(self.path, self.durability)
+        # Overwrite what is deleted, so a text that was encrypted or purged isn't left in free pages (§15.1).
+        self._writer_conn.execute("PRAGMA secure_delete=ON")
         _migrate.migrate(self._writer_conn)
         self._watch_access(self._writer_conn)
         self._thread = threading.Thread(target=self._writer_loop, name="db-writer", daemon=True)
@@ -129,6 +132,14 @@ class Database:
 
     async def write(self, fn: Callable[[sqlite3.Connection], T]) -> T:
         return await asyncio.wrap_future(self.submit(fn))
+
+    def checkpoint(self) -> None:
+        """Move the write-ahead log into the database and empty it. Waits for a pause in the writes."""
+        conn = connect(self.path, self.durability)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        finally:
+            conn.close()
 
     async def execute(self, sql: str, params: tuple | dict = ()) -> int:
         """Run one statement; returns lastrowid."""

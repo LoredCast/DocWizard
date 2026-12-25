@@ -1,7 +1,8 @@
 // The PDF preview made in the browser (ARCHITECTURE.md §6.4): pandoc and Typst compiled to
 // WebAssembly turn a render kit (/api/projects/{id}/render-kit) into the PDF the render worker
 // would make. Messages: {id, kit, text} where *text* replaces the kit's file for the open
-// document; answers {id, pdf} (transferred) or {id, error}. Both programs stay loaded between
+// document; answers {id, pdf} (transferred) or {id, error}. A kit for Word (encrypted projects,
+// §15.1) stops after pandoc, and "pdf" is then the .docx. Both programs stay loaded between
 // renders, and Typst keeps its fonts while the kit's font list stays the same.
 import { WASI, File, Directory, OpenFile, PreopenDirectory, ConsoleStdout } from "../../vendor/browser-render/wasi/index.js";
 import initTypst, { TypstCompilerBuilder } from "../../vendor/browser-render/typst_ts_web_compiler.mjs";
@@ -68,6 +69,7 @@ async function loadPandoc() {
 }
 
 function bytesOf(entry) {
+  if (entry.bytes) return entry.bytes;
   if ("text" in entry) return encoder.encode(entry.text);
   const bin = atob(entry.b64);
   const out = new Uint8Array(bin.length);
@@ -126,7 +128,7 @@ function runPandoc({ ex, root }, options, files) {
   const errors = decoder.decode(read(root, "stderr") ?? new Uint8Array()).trim();
   const out = read(root, options["output-file"]);
   if (!out || (errors && !out.length)) throw new Error(errors || "pandoc made no output");
-  return decoder.decode(out);
+  return out;
 }
 
 // -- Typst -------------------------------------------------------------------------
@@ -183,8 +185,8 @@ async function runTypst(kit, files, source) {
 async function render(kit, text) {
   const files = new Map(Object.entries(kit.files).map(([path, entry]) => [path, bytesOf(entry)]));
   if (typeof text === "string" && kit.doc) files.set(`src/${kit.doc}`, encoder.encode(text));
-  const source = runPandoc(await loadPandoc(), kit.pandoc, files);
-  return runTypst(kit, files, source);
+  const out = runPandoc(await loadPandoc(), kit.pandoc, files);
+  return kit.pandoc.to === "docx" ? out : runTypst(kit, files, decoder.decode(out));
 }
 
 // One render at a time; a newer request replaces one still waiting.

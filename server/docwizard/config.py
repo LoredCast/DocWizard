@@ -55,6 +55,7 @@ class SecurityConfig:
     session_idle_days: int = 14
     session_max_days: int = 30  # then a new login is needed, however much the session is used
     guest_session_hours: int = 24
+    encrypted_projects: bool = True  # let people make projects the server can't read (§15.1)
     # An optional anti-bot challenge on registration and password reset (§13.2): "turnstile"
     # (Cloudflare) or "hcaptcha", checked on the server with captcha_secret. Empty: off.
     captcha_provider: str = ""
@@ -94,6 +95,11 @@ class RenderConfig:
     user_exports: int = 2  # exports one person may have queued or running; more get 429
     per_user_rpm: int = 0  # renders (cache misses) per person per minute; 0: no limit
     latex_daily_limit: int = 0  # LaTeX builds per person per day; 0: no limit
+    # Render time on the server per account and month, in seconds, for the projects it owns; 0: no limit.
+    # users.render_seconds_month overrides it. Once it is used up, LaTeX and server previews pause.
+    monthly_seconds: int = 0
+    # Each step of users.render_priority counts like having waited this much longer in the queue.
+    priority_seconds: int = 60
     # LaTeX for projects whose owner has no users.allow_latex setting of their own.
     allow_latex: bool = True
     # Whether everyone may install templates from latextemplates.com, or only admins. An installed
@@ -171,6 +177,15 @@ class AssistConfig:
 
 
 @dataclass
+class HostingConfig:
+    """For a service around DocWizard, such as one that sells more storage (§13.8)."""
+    # The key that service signs in with at /api/service/ and that signs the links to account_url.
+    # Empty: there is no such service, and neither exists.
+    service_key: str = ""
+    account_url: str = ""  # where "Plan" in the settings leads, e.g. https://example.org/account
+
+
+@dataclass
 class OIDCProvider:
     """One [[oidc]] entry (§13.4)."""
     id: str = ""
@@ -200,6 +215,7 @@ class Config:
     grammar: GrammarConfig = field(default_factory=GrammarConfig)
     assist: AssistConfig = field(default_factory=AssistConfig)
     legal: LegalConfig = field(default_factory=LegalConfig)
+    hosting: HostingConfig = field(default_factory=HostingConfig)
     oidc: list[OIDCProvider] = field(default_factory=list)
 
     # -- derived values -------------------------------------------------
@@ -353,6 +369,11 @@ def load(path: str | os.PathLike | None = None, env: dict[str, str] | None = Non
         raise ValueError("security.captcha_provider needs captcha_site_key and captcha_secret")
     if cfg.accounts.require_email_verification and not cfg.smtp.host:
         raise ValueError("accounts.require_email_verification needs an [smtp] section to send the links")
+    if cfg.hosting.service_key and len(cfg.hosting.service_key) < 32:
+        raise ValueError("hosting.service_key must be at least 32 characters")
+    if cfg.hosting.account_url and (not cfg.hosting.service_key
+                                    or urlsplit(cfg.hosting.account_url).scheme not in ("http", "https")):
+        raise ValueError("hosting.account_url must be an http or https URL and needs hosting.service_key")
     for key in ("terms_url", "privacy_url", "imprint_url"):
         value = getattr(cfg.legal, key)
         if value and urlsplit(value).scheme not in ("http", "https"):

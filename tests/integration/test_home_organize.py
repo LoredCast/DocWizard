@@ -89,7 +89,7 @@ async def test_filter_and_sort_without_javascript(app, client):
 async def test_organize_from_forms(app, client):
     pid = await new_project(client, "Paper")
     page = await client.get(f"/p/{pid}")
-    assert "Your home page" in page.text
+    assert "Personal settings" in page.text
     csrf = re.search(r'name="_csrf" value="([^"]+)"', page.text).group(1)
     r = await client.post(f"/p/{pid}", form={"_csrf": csrf, "action": "organize", "tags": "a, b"})
     assert r.status == 303

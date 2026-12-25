@@ -212,6 +212,8 @@ def register(app) -> None:
         ctx["mail"] = app.mail.enabled
         ctx["email_required"] = bool(app.policy("require_email_verification"))
         ctx["storage"] = await app.quotas.usage(req.user.id)
+        ctx["render_time"] = await app.quotas.render_time(req.user.id)
+        ctx["account_url"] = "/account/plan" if app.cfg.hosting.account_url else None
         ctx["my_words"] = [r["word"] for r in await app.db.fetchall(
             "SELECT word FROM user_words WHERE user_id = ? ORDER BY word COLLATE NOCASE", (req.user.id,))]
         await app.settings_extras(req, ctx)

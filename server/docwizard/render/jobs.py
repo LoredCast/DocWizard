@@ -106,7 +106,9 @@ def cache_key(project_id: str, snapshot_digest: str, layout: Layout, target: str
     """Renders are cached per project: outputs are served only to the project's members."""
     h = hashlib.sha256()
     h.update(json.dumps({"project": project_id, "files": snapshot_digest, "layout": layout.content_sha256, "target": target,
-                         "inputs": inputs, "options": options, "tools": versions}, sort_keys=True).encode())
+                         "inputs": inputs, "options": options, "tools": versions,
+                         # bump when LaTeX jobs run differently
+                         **({"latex": 2} if target == "pdf-latex" else {})}, sort_keys=True).encode())
     return h.hexdigest()
 
 
@@ -214,12 +216,34 @@ def _author_date(layout_dir: Path | None, csl: str | None) -> bool:
     return bool(_AUTHOR_DATE.search(head))
 
 
-def latex_steps(layout: Layout, target: str, root: str) -> tuple[list[dict], list]:
+_TEX_PROGRAM = re.compile(r"^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(\w+)", re.I | re.M)
+_TEX_PACKAGES = re.compile(r"^[^%\n]*?\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}", re.M)
+_XETEX_ONLY = {"xecjk", "xltxtra", "mathspec", "xunicode"}
+_UNICODE_ONLY = {"fontspec", "unicode-math", "polyglossia", "luacode", "luatexja", "luatexja-fontspec", "luatextra"}
+
+
+def latex_engine(declared: str | None, root: str, texts: dict[str, str] | None) -> str:
+    """The engine a LaTeX project is built with: what the root document asks for (% !TeX program = …),
+    else the one its packages need, else the layout's, else pdfLaTeX, which most documents are written for."""
+    texts = texts or {}
+    asked = _TEX_PROGRAM.search("\n".join(texts.get(root, "").splitlines()[:20]))
+    if asked and asked[1].lower() in LATEX_ENGINES:
+        return asked[1].lower()
+    declared = declared if declared in LATEX_ENGINES else None
+    if declared in ("lualatex", "xelatex"):
+        return declared
+    packages = {name.strip().lower() for path, text in texts.items() if path.endswith((".tex", ".sty", ".cls"))
+                for names in _TEX_PACKAGES.findall(text) for name in names.split(",")}
+    if packages & _XETEX_ONLY:
+        return "xelatex"
+    return "lualatex" if packages & _UNICODE_ONLY else declared or "pdflatex"
+
+
+def latex_steps(layout: Layout, target: str, root: str, texts: dict[str, str] | None = None) -> tuple[list[dict], list]:
     """LaTeX projects build their root document with latexmk; pandoc isn't involved (§9.5)."""
     if target != "pdf-latex":
         raise ValueError("LaTeX documents export as PDF (LaTeX) or as the project source.")
-    engine = layout.targets.get("pdf-latex", {}).get("engine")
-    engine = engine if engine in LATEX_ENGINES else "lualatex"
+    engine = latex_engine(layout.targets.get("pdf-latex", {}).get("engine"), root, texts)
     # A mistake in the text shouldn't cost the author the whole PDF: the build goes on past errors,
     # and the worker reports them next to the PDF it got (keep_going).
     flags = [a for a in LATEXMK if a != "-halt-on-error"]
@@ -228,11 +252,13 @@ def latex_steps(layout: Layout, target: str, root: str) -> tuple[list[dict], lis
 
 
 def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str], options: dict,
-                 approved_layout_filters: bool) -> tuple[list[dict], list[tuple[Path, str]]]:
-    """Return (steps, files to copy into out/) for *target*. Paths are relative to the job's src/."""
+                 approved_layout_filters: bool, texts: dict[str, str] | None = None,
+                 ) -> tuple[list[dict], list[tuple[Path, str]]]:
+    """Return (steps, files to copy into out/) for *target*. Paths are relative to the job's src/; *texts* are
+    the project's documents, which say what a LaTeX project needs."""
     L = str(layout_dir)
     if inputs and inputs[0].endswith(".tex"):
-        return latex_steps(layout, target, inputs[0])
+        return latex_steps(layout, target, inputs[0], texts)
     spec = layout.targets.get(target if target != "typ-source" else "pdf-typst", {})
     common = [*inputs, "--from", "markdown", "--standalone", "--metadata-file", "../options.json",
               "--resource-path", f".:{L}/_csl",

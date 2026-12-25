@@ -1,8 +1,7 @@
 {% extends "base.html" %}
-{% block actions %}<form action="/search" method="get" role="search" class="inline"><input type="search" name="q" placeholder="{{ _('Search…') }}" aria-label="{{ _('Search your documents') }}" class="toolbar-search"></form>
-<button type="button" class="home-import" data-import-word title="{{ _('Open a Word file as a new document, with its comments and tracked changes') }}">{{ _("Import Word") }}</button>
+{% block actions %}<form action="/search" method="get" role="search" class="search-form"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5"/></svg><input type="search" name="q" placeholder="{{ _('Search documents…') }}" aria-label="{{ _('Search your documents') }}" class="toolbar-search"></form>
 <button type="button" class="primary" data-open-dialog="new-project">{{ _("New project") }}</button>{% endblock %}
-{% block main_class %}content home{% endblock %}
+{% block main_class %}content column home{% endblock %}
 {% block content %}
 {% if error %}<p class="error pad" role="alert">{{ _(error) }}</p>{% endif %}
 {% if verify == "sent" %}<p class="pad" role="status">{{ _("Welcome! We sent you a link to confirm your email address.") }}</p>
@@ -18,7 +17,10 @@
   {% endfor %}
 </ul>
 {% endif %}
-<h2 class="pad">{{ _("Recent") }}{% if more_recent %} <a href="{{ recent_all_url }}" id="recent-all">{{ _("Show all") }}</a>{% endif %}</h2>
+<div class="list-head pad">
+<h2>{{ _("Recent") }}{% if more_recent %} <a href="{{ recent_all_url }}" id="recent-all">{{ _("Show all") }}</a>{% endif %}</h2>
+<button type="button" class="home-import" data-import-word title="{{ _('Open a Word file as a new document, with its comments and tracked changes') }}">{{ _("Import Word") }}</button>
+</div>
 <script type="application/json" id="recent-data">{{ recent_json|safe }}</script>
 {% if shown_recent %}
 <div class="table-wrap">
@@ -73,7 +75,7 @@
 <div class="table-wrap" id="projects-wrap"{% if not shown_projects %} hidden{% endif %}>
 <table class="home-list" id="projects-table">
   {% macro sorthead(key, label, cls="") %}{% set sortkey = flt.sort.lstrip("-") %}{% set desc = flt.sort.startswith("-") %}<th class="{{ cls }}" data-sort="{{ key }}" aria-sort="{{ ('descending' if desc else 'ascending') if sortkey == key else 'none' }}"><a href="{{ sort_url(key) }}" class="sort-link">{{ label }}{% if sortkey == key %} {{ "▾" if desc else "▴" }}{% endif %}</a></th>{% endmacro %}
-  <thead><tr>{{ sorthead("name", _("Name")) }}{{ sorthead("layout", _("Layout"), "opt") }}{{ sorthead("updated", _("Modified"), "opt") }}{{ sorthead("members", _("Members"), "num opt") }}<th class="act"><span class="visually-hidden">{{ _("Organize") }}</span></th></tr></thead>
+  <thead><tr>{{ sorthead("name", _("Name")) }}{{ sorthead("layout", _("Layout"), "opt") }}{{ sorthead("updated", _("Modified"), "opt") }}{{ sorthead("members", _("Members"), "num opt") }}<th class="act"><span class="visually-hidden">{{ _("Settings") }}</span></th></tr></thead>
   <tbody>
   {% for p in projects %}
   <tr data-href="/p/{{ p.id }}" data-project="{{ p.id }}" data-name="{{ p.name }}" data-layout="{{ p.layout_id }}" data-layout-name="{{ layout_names.get(p.layout_id, p.layout_id) }}" data-updated="{{ p.updated_at }}" data-members="{{ p.members }}" data-owner="{{ p.owner_name or '' }}" data-tags="{{ p.tags|tojson|forceescape }}"{% if p.shared %} data-shared{% endif %}{% if p.archived %} data-archived{% endif %}{% if p.hidden %} hidden{% endif %}>
@@ -82,7 +84,7 @@
     <td class="opt clip">{{ layout_names.get(p.layout_id, p.layout_id) }}</td>
     <td class="opt" title="{{ p.updated_at }}">{{ p.updated_at|reltime }}</td>
     <td class="num opt">{{ p.members }}</td>
-    <td class="num act"><button type="button" class="link" hidden data-organize="{{ p.id }}" aria-label="{{ _('Organize {name}', name=p.name) }}">{{ _("Organize") }}</button><form method="post" action="/p/{{ p.id }}" class="inline" data-no-js-form>
+    <td class="num act"><button type="button" class="link" hidden data-organize="{{ p.id }}" aria-label="{{ _('Settings for {name}', name=p.name) }}">{{ _("Settings") }}</button><form method="post" action="/p/{{ p.id }}" class="inline" data-no-js-form>
         <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="organize"><input type="hidden" name="next" value="/">
         <input type="hidden" name="archived" value="{{ '0' if p.archived else '1' }}">
         <button type="submit" class="link">{{ _("Restore") if p.archived else _("Archive") }}</button></form></td>
@@ -98,7 +100,7 @@
 {% if projects %}
 <dialog id="organize-dialog" aria-labelledby="organize-title">
   <form method="post" class="form" id="organize-form">
-    <h2 id="organize-title">{{ _("Organize") }}</h2>
+    <h2 id="organize-title">{{ _("Personal settings") }}</h2>
     <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="organize"><input type="hidden" name="next" value="/">
     <label>{{ _("Tags") }} <input name="tags" id="organize-tags" maxlength="400" autocomplete="off" placeholder="{{ _('thesis, 2026, seminar') }}"></label>
     <p class="hint muted" id="organize-hint">{{ _("Separate tags with commas. Only you see your tags.") }}</p>
@@ -112,6 +114,24 @@
   </form>
 </dialog>
 {% endif %}
+{% if encrypted_offered %}
+<section id="encrypted-home"{% if not encrypted_count %} hidden{% endif %} aria-labelledby="encrypted-heading">
+<div class="list-head pad">
+<h2 id="encrypted-heading">{{ _("Encrypted projects") }}</h2>
+<div class="vault-actions">
+<button type="button" class="link" data-vault-change>{{ _("Change the passphrase") }}</button>
+<button type="button" class="link" data-vault-lock hidden>{{ _("Lock") }}</button>
+<button type="button" data-vault-unlock hidden>{{ _("Unlock") }}</button>
+</div>
+</div>
+<div class="table-wrap">
+<table class="home-list">
+  <thead><tr><th>{{ _("Name") }}</th><th class="opt">{{ _("Role") }}</th><th class="opt">{{ _("Modified") }}</th><th class="num opt">{{ _("Members") }}</th><th class="act"></th></tr></thead>
+  <tbody></tbody>
+</table>
+</div>
+</section>
+{% endif %}
 {% if storage %}<p class="pad muted storage-line"><a href="/settings#storage">{{ _("Storage") }}</a>: {% if storage.limit %}{{ _("{used} of {limit} used", used=storage.used|filesize or "0 B", limit=storage.limit|filesize) }}{% else %}{{ _("{used} used", used=storage.used|filesize or "0 B") }}{% endif %}</p>{% endif %}
 <dialog id="new-project" aria-labelledby="new-project-title">
   <form method="post" action="/projects" class="form">
@@ -124,6 +144,7 @@
       </select>
     </label>
     <label class="choice"><input type="checkbox" name="starter" value="1" checked> {{ _("Start with sample files for the layout") }}</label>
+    {% if encrypted_offered %}<label class="choice" hidden><input type="checkbox" name="encrypt" value="1"> {{ _("Encrypt it: only you and people you invite can read it, not even this server") }}</label>{% endif %}
     <p class="hint muted">{{ _("Have a Word file already?") }} <button type="button" class="link" data-import-word>{{ _("Import it instead") }}</button></p>
     <div class="buttons">
       <button type="button" data-close-dialog>{{ _("Cancel") }}</button>
@@ -135,4 +156,4 @@
 <p class="visually-hidden" id="import-status" role="status"></p>
 {% endblock %}
 {% block footer_links %}<a href="/source">{{ _("Source code") }}</a>{% endblock %}
-{% block scripts %}<script type="module" src="{{ static }}/app/main.js"></script>{% if projects %}<script type="module" src="{{ static }}/app/home.js"></script>{% endif %}{% endblock %}
+{% block scripts %}{% if encrypted_offered %}<script type="module" src="{{ static }}/app/encrypted/home.js"></script>{% endif %}<script type="module" src="{{ static }}/app/main.js"></script>{% if projects %}<script type="module" src="{{ static }}/app/home.js"></script>{% endif %}{% endblock %}

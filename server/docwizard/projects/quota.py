@@ -109,6 +109,36 @@ class Quotas:
             at = self._live.get(owner, (now, used))[0]
             self._live[owner] = (at if now - at < LIVE_TTL else now, used + growth)
 
+    async def check_account(self, user_id: int, growth: int, *, live: bool = False) -> None:
+        """The same for *growth* bytes that aren't in an ordinary project (encrypted ones, §15.1)."""
+        if growth <= 0:
+            return
+        now = time.monotonic()
+        entry = self._live.get(user_id) if live else None
+
+        def load(c):
+            row = c.execute("SELECT quota_bytes FROM users WHERE id = ?", (user_id,)).fetchone()
+            fresh = entry is not None and now - entry[0] < LIVE_TTL
+            return row["quota_bytes"] if row else None, entry[1] if fresh else svc.user_storage_bytes(c, user_id)
+
+        quota, used = await self.app.db.read(load)
+        limit = effective_limit(quota, self.limits.default_quota_bytes)
+        if limit is not None and used + growth > limit:
+            self._reject()
+        if live:
+            at = self._live.get(user_id, (now, used))[0]
+            self._live[user_id] = (at if now - at < LIVE_TTL else now, used + growth)
+
+    async def render_time(self, user_id: int) -> dict:
+        """Render time used this month and the limit, in seconds, for the settings (§9.2)."""
+        from ..render.scheduler import this_month
+
+        row = await self.app.db.fetchone(
+            "SELECT u.render_seconds_month AS own, u.plan_name, r.seconds FROM users u LEFT JOIN render_usage r"
+            " ON r.user_id = u.id AND r.month = ? WHERE u.id = ?", (this_month(), user_id))
+        limit = self.app.cfg.render.monthly_seconds if row["own"] is None else row["own"]
+        return {"used": row["seconds"] or 0, "limit": limit if limit > 0 else None, "plan": row["plan_name"]}
+
     async def check_new_project(self, user_id: int, growth: int = 1) -> None:
         """A new project for *user_id*, starting with *growth* bytes of files."""
         max_projects = self.limits.max_projects_per_user

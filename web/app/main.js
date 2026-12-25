@@ -83,7 +83,8 @@ if (wordInput) {
   });
 }
 
-if ($("#sync")) import("./sync.js").then((m) => m.wireSync($("#sync")));
+const syncSection = $("[data-sync-project]");
+if (syncSection) import("./sync.js").then((m) => m.wireSync(syncSection));
 
 // "Available offline" on the project page: every document of the project is kept in this
 // browser and refreshed whenever a page is open online (§6.5).

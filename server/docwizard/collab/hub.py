@@ -13,6 +13,7 @@ import time
 
 from ..auth import sessions, users
 from ..auth.throttle import TokenBucket
+from ..encrypted import store as encrypted_store
 from ..http.request import HTTPError, Request
 from ..logs import fields
 from ..projects import service as svc
@@ -58,6 +59,7 @@ class Connection:
     def drop(self) -> None:
         """Close the socket. Messages it already sent do nothing; the browser reconnects and gets
         the access it has now."""
+        self.hub.app.encrypted.leave(self)
         for doc_id, peer in self.docs.items():
             peer.role = None
             room = self.hub.app.rooms.loaded(doc_id)
@@ -111,16 +113,18 @@ class Hub:
 
     async def recheck(self) -> int:
         """Close connections whose session ended or whose role in an open document changed (§8.2)."""
-        conns = [(conn, dict(conn.docs)) for conn in self.connections if not conn.closed]
+        conns = [(conn, dict(conn.docs), self.app.encrypted.access(conn)) for conn in self.connections
+                 if not conn.closed]
         if not conns:
             return 0
 
         def stale(c) -> list[Connection]:
             out = []
-            for conn, docs in conns:
+            for conn, docs, sealed in conns:
                 user, guest = self._load_actor(c, conn.token)
                 if (user is None and guest is None) or any(
-                        self._role(c, user, guest, peer.project_id) != peer.role for peer in docs.values()):
+                        self._role(c, user, guest, peer.project_id) != peer.role for peer in docs.values()) or any(
+                        user is None or encrypted_store.role_of(c, user.id, pid) != role for pid, role in sealed):
                     out.append(conn)
             return out
 
@@ -202,6 +206,7 @@ class Hub:
                     await renderer.forget(conn.key)
                 except Exception:  # noqa: BLE001
                     log.warning("preview tokens not expired", exc_info=True)
+            self.app.encrypted.leave(conn)
             for doc_id in list(conn.docs):
                 room = self.app.rooms.loaded(doc_id)
                 if room is not None:
@@ -219,6 +224,9 @@ class Hub:
         doc_id = msg.get("doc")
         if not isinstance(doc_id, str):
             raise HTTPError(400, "bad_request", "Missing document.")
+        if encrypted_store.FILE_ID.match(doc_id):
+            await self.app.encrypted.message(conn, msg)
+            return
         if kind == "open":
             await self._open(conn, doc_id, msg)
             return

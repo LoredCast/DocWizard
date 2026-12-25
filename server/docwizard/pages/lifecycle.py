@@ -89,6 +89,7 @@ def register(app) -> None:
             for doc_id in doc_ids:
                 await app.rooms.close_document(doc_id)
             slugs = await app.db.write(lambda c, pid=pid: svc.purge_project(c, pid))
+            await app.search.forget_project(pid)
             for slug in slugs:
                 await asyncio.to_thread(app.publisher.remove_site, slug)
             await asyncio.to_thread(shutil.rmtree, app.rooms.project_dir(pid), True)
