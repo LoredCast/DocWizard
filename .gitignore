@@ -12,3 +12,4 @@ node_modules/
 *.whl
 /web/vendor/harper/
 /web/vendor/browser-render/
+/web/vendor/browser-tex/

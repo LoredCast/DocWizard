@@ -121,6 +121,20 @@ def set_home_state(conn: sqlite3.Connection, project_id: str, user_id: int, *,
     return {"tags": new_tags, "archived": archived_at is not None}
 
 
+def writes_latex(c: sqlite3.Connection, project_id: str) -> bool:
+    """Whether new documents of the project are LaTeX: it builds a .tex file, or has some and no Markdown."""
+    row = c.execute("SELECT build_inputs FROM projects WHERE id = ?", (project_id,)).fetchone()
+    try:
+        build = json.loads((row and row["build_inputs"]) or "[]")
+    except ValueError:
+        build = []
+    if build:
+        return str(build[0]).endswith(".tex")
+    paths = [r["path"].lower() for r in c.execute(
+        "SELECT path FROM documents WHERE project_id = ? AND deleted_at IS NULL", (project_id,))]
+    return any(p.endswith(".tex") for p in paths) and not any(p.endswith((".md", ".markdown")) for p in paths)
+
+
 def create_project(conn: sqlite3.Connection, owner_id: int, name: str, layout_id: str) -> str:
     name = name.strip()[:120]
     if not name:

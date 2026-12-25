@@ -130,7 +130,9 @@ async function main() {
   });
 
   // -- Preview -----------------------------------------------------------------------------
-  const canRender = kind === "markdown";
+  // LaTeX needs TeX in the browser (§6.4), which a server can leave out.
+  const latex = kind === "latex" || /\.bib$/i.test(file.path);
+  const canRender = kind === "markdown" || (latex && split.dataset.tex === "1" && project.files.some((f) => /\.tex$/i.test(f.path)));
   const renderer = new Renderer();
   const downloads = new Renderer();
   const contents = new Contents(keys);
@@ -139,6 +141,7 @@ async function main() {
   const pdf = new PdfPreview(pane, { label: t("PDF preview"), labels: { page: t("Page {n}") } });
   let previewOn = !narrow.matches && canRender;
   let timer = null;
+  let rendered = false;
 
   // The open text comes from the editor, the project's other files from the server.
   const sources = async () => {
@@ -148,9 +151,10 @@ async function main() {
   const make = (which, target) => sources().then((files) => which.render({ layout: project.layout, target, path: file.path, files }));
 
   async function preview() {
-    say(t("Rendering…"));
+    say(latex && !rendered ? t("Loading LaTeX into this browser…") : t("Rendering…"));
     try {
       const out = await make(renderer, "pdf-typst");
+      rendered = true;
       if (!out) return;
       $("#preview-error").hidden = true;
       pdf.showData(out);
@@ -183,8 +187,9 @@ async function main() {
     $("#toggle-preview").hidden = true;
     $(".mode-switch").hidden = true;
     for (const b of document.querySelectorAll('[data-do="pdf"], [data-do="docx"]')) b.hidden = true;
-    if (kind === "latex") notice(t("LaTeX is built on the server, which can't read encrypted projects. You can edit here and build the project elsewhere from its .zip."));
+    if (kind === "latex") notice(t("This server has no LaTeX for the browser, and it can't read encrypted projects. You can edit here and build the project elsewhere from its .zip."));
   }
+  if (latex) document.querySelector('[data-do="docx"]').hidden = true;
   setPreview(previewOn);
   narrow.addEventListener("change", () => setPreview(!narrow.matches && canRender));
 

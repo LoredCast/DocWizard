@@ -22,12 +22,28 @@ table { border-collapse: collapse; margin: 1em auto; }
 div.dw-scroll { container-type: inline-size; }
 .dw-scroll caption { position: sticky; left: 0; max-width: 100cqw; } /* stays in view over a wide table */
 .dw-formula { display: block; }
+/* Numbered formulas of LaTeX documents (filters/latexpage.lua): each number beside its row. */
+.dw-equation { display: flex; align-items: center; gap: 0.75em; margin: 1em 0; }
+.dw-equation > .dw-formula { flex: 1; min-width: 0; }
+.dw-equation math[display="block"] { margin: 0; }
+.dw-eqno { display: flex; flex-direction: column; justify-content: space-around; align-self: stretch; text-align: right; }
+.dw-eqno > span:empty::before { content: "\00a0"; }
+.header-section-number { margin-right: 0.35em; }
+.dw-subfigures { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 1em; }
+.dw-subfigures > figure { flex: 1 1 12rem; margin: 0; }
+.dw-subfigures > figcaption { flex: 1 0 100%; }
+.dw-missing { color: #555; font-style: italic; }
+.dw-listing { text-align: left; }
+.dw-listing figcaption { text-align: center; }
 .dw-inline { display: inline-block; max-width: 100%; vertical-align: bottom; }
 @media print { .dw-scroll { overflow: visible; container-type: normal; } .dw-scroll caption { max-width: none; } }
 th, td { padding: 0.25em 0.75em; border-bottom: 1px solid #ccc; }
 thead th { border-bottom: 2px solid #333; }
 hr { border: 0; border-top: 1px solid #999; width: 50%; margin: 2em auto; }
 .references { margin-top: 1em; }
+/* Numbered bibliographies: the number stands beside its source. */
+.csl-entry:has(> .csl-left-margin) { display: flex; gap: 0.6em; }
+.csl-left-margin { flex: none; min-width: 1.8em; }
 math[display="block"] { margin: 1em 0; }
 nav#TOC { margin: 0 0 2.5em; }
 nav#TOC ul { list-style: none; padding-left: 1.25em; }

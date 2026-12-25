@@ -15,6 +15,7 @@ const { chromium } = require("playwright");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const INSTALLED = existsSync(path.join(ROOT, "web/vendor/browser-render/pandoc.wasm"));
+const TEX = existsSync(path.join(ROOT, "web/vendor/browser-tex/VERSION"));
 const PASSWORD = process.env.E2E_PASSWORD ?? ["a", "long", "enough", "password"].join(" ");
 
 const TEXT = [
@@ -179,5 +180,38 @@ describe("browser renderer", { skip: !INSTALLED && "the browser renderer isn't i
       assert.equal(state.status, "ok", `${font}: ${JSON.stringify(state)}`);
       assert.deepEqual(here, await fontsIn(state.url), font);
     }
+  });
+
+  // LaTeX as WebAssembly (workers/tex.js): a new LaTeX project, its errors, and without the server.
+  test("a LaTeX project is built in the browser", { skip: !TEX && "TeX for the browser isn't installed", timeout: 180_000 }, async () => {
+    await page.goto("/");
+    await page.locator("button, a", { hasText: "New project" }).first().click();
+    await page.fill('#new-project input[name="name"]', "Browser TeX");
+    await page.check('#new-project input[name="format"][value="latex"]');
+    assert.ok(await page.locator('#new-project select[name="layout"]').isHidden());
+    await page.click('#new-project button[type="submit"]');
+    await page.waitForSelector(".cm-latex-setup");
+    assert.match(page.url(), /\/main\.tex$/);
+    const made = () => page.waitForFunction(() => document.querySelector("#preview-pane").dataset.madeIn === "browser"
+      && document.querySelector("#preview-state").textContent === "Preview", null, { timeout: 120_000 });
+    await page.check("#local-render");
+    await made();
+    const sheet = page.locator(".pdf-sheet").first();
+    await sheet.waitFor();
+    const words = () => page.evaluate(() => document.querySelector(".pdf-viewer").textContent.replace(/\s+/g, " "));
+    await page.waitForFunction(() => /Example Press/.test(document.querySelector(".pdf-viewer").textContent), null, { timeout: 30_000 });
+    assert.match(await words(), /Introduction/);
+    await shot("latex");
+    // The connection is gone: what was fetched is kept.
+    await page.context().setOffline(true);
+    try {
+      await page.locator(".cm-line", { hasText: "Write here." }).click();
+      await page.keyboard.press("Home");
+      await page.keyboard.type("Serverless. ");
+      await page.waitForFunction(() => /Serverless/.test(document.querySelector(".pdf-viewer").textContent), null, { timeout: 60_000 });
+    } finally {
+      await page.context().setOffline(false);
+    }
+    assert.deepEqual(page.problems, []);
   });
 });

@@ -1,6 +1,7 @@
 // The files of an encrypted project, opened (ARCHITECTURE.md §15.1), and what is made from them in
 // the browser: PDF, Word and .zip.
 import { api, t } from "../ui/dom.js";
+import { latexEngine, latexRoot } from "../preview/latex-root.js";
 import { buildText } from "./session.js";
 import { writeZip } from "./zip.js";
 import { projectKeys, readContent } from "./vault.js";
@@ -56,20 +57,22 @@ async function kitFor(layout, target) {
   }
 }
 
-// Runs pandoc and Typst in a worker. The texts go to that worker and nowhere else.
+// Runs pandoc and Typst, or for .tex documents LaTeX, in a worker. The texts go to that worker and nowhere else.
 export class Renderer {
   constructor() {
     this.pending = new Map();
     this.next = 0;
   }
 
-  start() {
-    this.worker = new Worker(new URL("../workers/render.js", import.meta.url), { type: "module" });
+  start(tex) {
+    this.tex = tex;
+    this.worker = tex ? new Worker(new URL("../workers/tex.js", import.meta.url))
+      : new Worker(new URL("../workers/render.js", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data }) => {
       const p = this.pending.get(data.id);
       this.pending.delete(data.id);
       if (data.superseded) p?.resolve(null);
-      else if (data.error) p?.reject(new Error(data.error));
+      else if (data.error) p?.reject(Object.assign(new Error(data.error), { diagnostics: data.diagnostics }));
       else p?.resolve(data.pdf);
     };
     this.worker.onerror = (event) => {
@@ -81,14 +84,28 @@ export class Renderer {
 
   // The PDF or Word file of the document at *path*; null when a newer request replaced this one.
   async render({ layout, target = "pdf-typst", path, files }) {
+    if (/\.(tex|bib|sty|cls)$/i.test(path)) return this.renderTex(path, files);
     const kit = await kitFor(layout, target);
-    if (!this.worker) this.start();
+    if (!this.worker) this.start(false);
     const own = Object.fromEntries(files.map(({ path: p, text, bytes }) => [`src/${p}`, bytes ? { bytes } : { text }]));
     const id = ++this.next;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.worker.postMessage({ id, kit: { ...kit, doc: null, files: { ...kit.files, ...own },
         pandoc: { ...kit.pandoc, "input-files": [`src/${path}`] } } });
+    });
+  }
+
+  async renderTex(path, files) {
+    const root = latexRoot(files, path);
+    if (!root) throw new Error(t("No LaTeX file in this project has \\documentclass, so there's nothing to build."));
+    if (!this.worker) this.start(true);
+    const id = ++this.next;
+    const kit = { project: "encrypted", doc: null, tex: { root, engine: latexEngine(files, root) },
+                  files: Object.fromEntries(files.map(({ path: p, text, bytes }) => [p, bytes ? { bytes } : { text }])) };
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ id, kit });
     });
   }
 }

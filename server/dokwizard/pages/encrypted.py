@@ -3,6 +3,7 @@ data and opens it itself (web/app/encrypted/)."""
 
 from __future__ import annotations
 
+from ..api import browser_render
 from ..encrypted import store
 from ..http.request import Request, not_found
 from ..http.response import Response
@@ -25,7 +26,7 @@ def register(app) -> None:
         row, _ = await app.db.read(lambda c: store.file_row(c, req.user.id, fid))
         if row["project_id"] != pid or row["kind"] != "text":
             raise not_found("This document doesn't exist.")
-        return app.page(req, "encrypted_editor.html", project=pid, file=fid)
+        return app.page(req, "encrypted_editor.html", project=pid, file=fid, browser_tex=browser_render.tex_installed())
 
     async def join(req: Request) -> Response:
         """An invitation. The project's key is in the address after #, which browsers never send."""

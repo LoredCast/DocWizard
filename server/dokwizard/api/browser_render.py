@@ -24,6 +24,7 @@ from .projects import document_access, project_access
 KIT_VERSION = 1
 # Pictures larger than this in all go without: the preview then shows the PDF without them.
 MAX_ASSET_BYTES = 12_000_000
+MAX_TEX_ASSET_BYTES = 40_000_000  # LaTeX stops at a missing picture, so more of them go along
 MAX_LAYOUT_FILE = 2_000_000
 LAYOUT_ROOT = "layout"  # where the layout folder sits in the browser's file system
 
@@ -33,6 +34,14 @@ def installed() -> bool:
 
     root = WEB_DIR / "vendor" / "browser-render"
     return (root / "pandoc.wasm").is_file() and (root / "typst_ts_web_compiler_bg.wasm").is_file()
+
+
+def tex_installed() -> bool:
+    """Whether the proxy or the app serves TeX for the browser. The app's image has only the VERSION file,
+    since the proxy's has the tree (deploy/Dockerfile.app)."""
+    from ..asgi import WEB_DIR
+
+    return (WEB_DIR / "vendor" / "browser-tex" / "VERSION").is_file()
 
 
 def fonts(app) -> list[str]:
@@ -169,12 +178,29 @@ def build_kit(app, project: dict, doc_path: str | None, snap: jobs.ProjectSnapsh
     }
 
 
+def tex_kit(project: dict, doc_path: str | None, snap: jobs.ProjectSnapshot, layout, root: str) -> dict:
+    """What workers/tex.js needs to build a LaTeX project's PDF: its files, the root and the engine."""
+    files: dict[str, dict] = {path: {"text": text} for path, text in snap.texts.items()}
+    skipped, total = [], 0
+    for path, (_, blob) in sorted(snap.assets.items()):
+        try:
+            size = blob.stat().st_size
+            if total + size > MAX_TEX_ASSET_BYTES:
+                skipped.append(path)
+                continue
+            files[path] = {"b64": base64.b64encode(blob.read_bytes()).decode("ascii")}
+        except OSError:
+            continue
+        total += size
+    engine = jobs.latex_engine(layout.targets.get("pdf-latex", {}).get("engine"), root, snap.texts)
+    return {"version": KIT_VERSION, "project": project["id"], "doc": doc_path, "tex": {"root": root, "engine": engine},
+            "files": files, "skipped": skipped}
+
+
 def register(app) -> None:
     renderer = app.renderer
 
     async def kit(req: Request) -> Response:
-        if not installed():
-            raise HTTPError(404, "not_installed", "Previews in the browser aren't installed on this server.")
         project, _ = await project_access(app, req, req.param("id"), "read")
         project = dict(project)
         doc_path = None
@@ -190,12 +216,16 @@ def register(app) -> None:
             options = {}
         snap, _ = await renderer.snapshot(project["id"])
         inputs = renderer.inputs_for(project, doc_path, snap)
-        if not inputs or inputs[0].endswith(".tex"):
-            raise bad_request("LaTeX documents are built on the server.")
-        layout_dir = await asyncio.to_thread(app.layouts.cached_dir, layout, "layouts")
-        approved = app.layouts.filters_approved(layout)
-        data = await asyncio.to_thread(build_kit, app, project, doc_path, snap, layout, options, inputs,
-                                       layout_dir, approved)
+        latex = bool(inputs) and inputs[0].endswith(".tex")
+        if not inputs or not (tex_installed() if latex else installed()):
+            raise HTTPError(404, "not_installed", "Previews in the browser aren't installed on this server.")
+        if latex:
+            data = await asyncio.to_thread(tex_kit, project, doc_path, snap, layout, inputs[0])
+        else:
+            layout_dir = await asyncio.to_thread(app.layouts.cached_dir, layout, "layouts")
+            approved = app.layouts.filters_approved(layout)
+            data = await asyncio.to_thread(build_kit, app, project, doc_path, snap, layout, options, inputs,
+                                           layout_dir, approved)
         body = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
         etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
         if req.headers.get("if-none-match") == etag:

@@ -17,7 +17,7 @@ from ..auth import passwords, permissions
 from ..http.request import HTTPError, Request, not_found
 from ..http.response import Response, json_response, redirect
 from ..http.templates import script_json
-from ..projects import files
+from ..projects import files, latex_starters
 from ..projects import service as svc
 from ..render import fields, languages
 from ..sharing import links
@@ -179,7 +179,9 @@ def register(app) -> None:
                         email_reminder=bool(app.policy("require_email_verification") and not req.user.is_admin
                                             and not req.user.email_verified),
                         recent_json=script_json(mirror),
-                        default_layout=app.policy("default_layout"), doc_url=doc_url, error=req.query.get("error"))
+                        default_layout=app.policy("default_layout"),
+                        latex_templates=[lay for lay in app.layouts.visible(req.user.id)
+                                         if lay.manifest.get("starter") == "latex-bundle"], doc_url=doc_url, error=req.query.get("error"))
 
     async def new_project(req: Request) -> Response:
         form = await req.form()
@@ -187,11 +189,20 @@ def register(app) -> None:
             # The browser makes encrypted projects itself (§15.1); never make a readable one instead.
             return redirect("/?error=" + quote("Encrypted projects are made in your browser. Reload the page and try again."))
         layout = form.get("layout") or app.policy("default_layout")
+        starter, latex = form.get("starter", "") == "1", None
+        if form.get("format") == "latex":
+            # One of our own starts, or an installed LaTeX template, which is a layout with files (§9.3).
+            start = form.get("start", "article")
+            if start.startswith("layout:"):
+                layout, starter = start.removeprefix("layout:"), True
+            else:
+                latex = start if start in latex_starters.STARTS else "article"
+                layout = app.policy("default_layout")
         if not app.layouts.usable(layout, req.user):
             layout = app.policy("default_layout")
         try:
             pid, main, main_path = await create_project_with_starter(
-                app, req.user, form.get("name", ""), layout, form.get("starter", "1") == "1", app.lang_of(req))
+                app, req.user, form.get("name", ""), layout, starter, app.lang_of(req), latex=latex)
         except ValueError as exc:
             return redirect("/?error=" + quote(str(exc)))
         except HTTPError as exc:
@@ -218,6 +229,7 @@ def register(app) -> None:
 
         tree, members, shares, trash = await app.db.read(load)
         dictionary = (await app.db.read(lambda c: words_for(c, project["id"], None)))["project"]
+        writes_latex = await app.db.read(lambda c: svc.writes_latex(c, project["id"]))
         # The project's recent activity (§8.12); guests don't see who did what.
         timeline, timeline_more = [], False
         if not guest:
@@ -254,7 +266,7 @@ def register(app) -> None:
                         build_inputs=build_inputs if isinstance(build_inputs, list) else [build_inputs],
                         may_sync=may_sync, sync=sync, sync_options=sync_options,
                         shares=shares, may_share=may_share, timeline=timeline, timeline_more=timeline_more, dictionary=dictionary, link_roles=_link_roles(app, role),
-                        new_link=req.query.get("link"), layouts=_layout_choices(app, req, project), doc_url=doc_url,
+                        writes_latex=writes_latex, new_link=req.query.get("link"), layouts=_layout_choices(app, req, project), doc_url=doc_url,
                         languages=languages.choices(),
                         full_languages={t for t, _ in languages.choices() if languages.full_support(t)},
                         can=lambda r, cap: permissions.can(r, cap, project) and not (guest and cap in GUEST_FORBIDDEN),
@@ -269,7 +281,7 @@ def register(app) -> None:
                 project, _ = await project_access(app, req, pid, "edit")
                 path = form.get("path", "").strip()
                 if path and "." not in path.rsplit("/", 1)[-1]:
-                    path += ".md"
+                    path += ".tex" if await app.db.read(lambda c: svc.writes_latex(c, pid)) else ".md"
                 await enforce_quota(app, pid, 0, new_files=1)
                 doc_id = await app.db.write(lambda c: svc.create_document(c, pid, path, ""))
                 room = await app.rooms.get(doc_id)
@@ -471,6 +483,8 @@ async def editor_snapshot(app, req: Request, project, role: str, doc, *, review:
         "members": mentionable,
         "prefs": {"font": user.preferences.get("editor_font", "sans") if user else "sans",
                   "size": user.preferences.get("editor_size", 17) if user else 17},
+        # A .bib or .sty file in a LaTeX project previews the project's PDF.
+        "latexProject": doc["kind"] not in ("latex", "markdown") and _latex_root(project),
         "previewOrigin": app.cfg.preview_origin,
         "review": review,
         # Grammar checking (§6.8): what the server offers and what the person chose.
@@ -478,12 +492,21 @@ async def editor_snapshot(app, req: Request, project, role: str, doc, *, review:
                     # The project's and the person's dictionaries (§6.8).
                     "words": words},
         # Previews made in this browser with pandoc and Typst as WebAssembly (§6.4).
-        "browserRender": browser_render.installed() and doc["kind"] == "markdown",
+        "browserRender": (browser_render.installed() and doc["kind"] == "markdown")
+                         or (browser_render.tex_installed() and (doc["kind"] == "latex" or _latex_root(project))),
         # The writing helper (§8.10), for people who turned it on.
         "assist": _assist_on(app, user)
                   and doc["kind"] == "markdown" and permissions.can(role, "comment", project),
     }
     return snapshot
+
+
+def _latex_root(project) -> bool:
+    try:
+        build = json.loads(project["build_inputs"] or "[]")
+    except ValueError:
+        return False
+    return bool(build) and str(build[0]).endswith(".tex")
 
 
 def _assist_on(app, user) -> bool:

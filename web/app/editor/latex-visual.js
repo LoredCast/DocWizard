@@ -113,6 +113,13 @@ const contextOf = (view, ctx) => {
   return { macros: mathMacros(p, ctx.project), ref: (r) => refText(p, r).text, cite: (c) => citeText(view.state, c).text };
 };
 
+// A title without what only sets its look (colours, sizes, spacing), which would show as commands.
+const forShow = (tex) => tex
+  .replace(/\\(?:color|vspace|hspace|fontsize|setlength|rule)\*?\s*(?:\[[^\]]*\])?(?:\s*\{[^{}]*\})+/g, "")
+  .replace(/\\(?:textcolor|colorbox)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}/g, "")
+  .replace(/\\(?:Huge|huge|LARGE|Large|large|normalsize|small|footnotesize|scriptsize|tiny|bfseries|mdseries|itshape|slshape|scshape|upshape|sffamily|rmfamily|ttfamily|normalfont|selectfont|centering|par|protect|hfill|noindent|strut)(?![a-zA-Z])\s*/g, "")
+  .replace(/\s*\\and(?![a-zA-Z])\s*/g, ", ");
+
 // A caption's field takes on what its code says. While someone types in it only another person's
 // change makes the two differ, and the cursor stays where it was.
 function follow(field, tex) {
@@ -141,6 +148,8 @@ function dressed(field, tex, view, ctx) {
     onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); node.click(); } } }, renderText(tex, contextOf(view, ctx)));
   field.after(node);
 }
+
+const fitField = (area) => { area.style.height = "auto"; if (area.scrollHeight) area.style.height = `${area.scrollHeight}px`; };
 
 // Runs *find* right away, so nothing typed meanwhile gets lost; once more after the next frame when
 // the block wasn't drawn yet (*find* says whether it was).
@@ -186,36 +195,44 @@ class SetupCard extends WidgetType {
     const field = (name, i, label) => {
       const value = this.values[i];
       const today = value?.trim() === "\\today";
-      const input = el("input", {
-        class: `cm-latex-${name}`, "data-part": name, "aria-label": label, placeholder: today ? t("Today's date") : label, disabled: this.locked, autocomplete: "off",
+      const input = el("textarea", {
+        class: `cm-latex-${name}`, rows: "1", "data-part": name, "aria-label": label, placeholder: today ? t("Today's date") : label, disabled: this.locked, autocomplete: "off",
         onchange: () => this.set(view, name, input.value),
+        oninput: () => fitField(input),
+        onblur: () => dressed(input, forShow(parsed(view.state.doc)[name]?.value ?? ""), view, this.ctx),
         onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); input.blur(); view.focus(); } },
       });
       input.value = value === null || today ? "" : decodeText(value.replace(/\s*\n\s*/g, " "));
-      return input;
+      input.addEventListener("dw:fit", () => fitField(input));
+      const box = el("div", { class: "cm-latex-setup-part" }, input);
+      if (!today) dressed(input, forShow(value ?? ""), view, this.ctx);
+      requestAnimationFrame(() => fitField(input));
+      return box;
     };
     return el("div", { class: "cm-latex-setup", "data-latex-block": "setup", contenteditable: "false" },
-      field("title", 0, t("Title")),
-      el("div", { class: "cm-latex-setup-row" }, field("author", 1, t("Author")), field("date", 2, t("Date"))),
-      el("div", { class: "cm-latex-setup-foot" },
+      el("div", { class: "cm-latex-setup-head" },
         el("span", { class: "muted" }, ...this.summary()),
         el("button", { type: "button", class: "link", title: t("The commands before the text: kind of document, packages, your own commands"),
                        onclick: () => {
                          const p = parsed(view.state.doc);
                          view.dispatch({ effects: showSetup.of(true), selection: { anchor: Math.min(p.packageEnd > 0 ? p.packageEnd : 0, view.state.doc.length) } });
                          view.focus();
-                       } }, t("Show the setup code"))));
+                       } }, t("Show the setup code"))),
+      field("title", 0, t("Title")), field("author", 1, t("Author")), field("date", 2, t("Date")));
   }
-  updateDOM(dom) {
+  updateDOM(dom, view) {
     if (dom.dataset.latexBlock !== "setup") return false;
     ["title", "author", "date"].forEach((name, i) => {
       const input = dom.querySelector(`[data-part="${name}"]`);
       const value = this.values[i];
       const today = value?.trim() === "\\today";
       input.disabled = this.locked;
-      if (input !== document.activeElement) input.value = value === null || today ? "" : decodeText(value.replace(/\s*\n\s*/g, " "));
+      if (input === document.activeElement) return;
+      input.value = value === null || today ? "" : decodeText(value.replace(/\s*\n\s*/g, " "));
+      dressed(input, today ? "" : forShow(value ?? ""), view, this.ctx);
+      fitField(input);
     });
-    dom.querySelector(".cm-latex-setup-foot span").replaceChildren(...this.summary());
+    dom.querySelector(".cm-latex-setup-head span").replaceChildren(...this.summary());
     return true;
   }
   set(view, name, typed) {
@@ -234,7 +251,7 @@ class SetupCard extends WidgetType {
     if (change) view.dispatch({ changes: change, userEvent: "input" });
   }
   ignoreEvent() { return true; }
-  get estimatedHeight() { return 120; }
+  get estimatedHeight() { return 170; }
 }
 
 class MathBlock extends WidgetType {
@@ -745,7 +762,8 @@ const ENV_NAMES = { abstract: "Abstract", quote: "Quote", quotation: "Quote", ce
   Verbatim: "As typed", lstlisting: "Code", minted: "Code", theorem: "Theorem", lemma: "Lemma", definition: "Definition", proof: "Proof", proposition: "Proposition",
   corollary: "Corollary", remark: "Remark", example: "Example", frame: "Slide", figure: "Figure", table: "Table", block: "Box", thebibliography: "Bibliography", minipage: "Box", multicols: "Columns", columns: "Columns", column: "Column", letter: "Letter", titlepage: "Title page", tikzpicture: "Drawing" };
 const BLOCK_NAMES = { tableofcontents: "Table of contents", listoffigures: "List of figures", listoftables: "List of tables", printbibliography: "Bibliography", bibliography: "Bibliography",
-  newpage: "New page", clearpage: "New page", cleardoublepage: "New page", pagebreak: "New page", maketitle: "Title, author and date are printed here", appendix: "Appendix starts here" };
+  newpage: "New page", clearpage: "New page", cleardoublepage: "New page", pagebreak: "New page", maketitle: "Title, author and date", appendix: "Appendix starts here" };
+const THEOREMS = /^(theorem|lemma|definition|proof|proposition|corollary|remark|example|block)$/;
 const envLine = { quote: "cm-latex-quote", quotation: "cm-latex-quote", abstract: "cm-latex-abstract", center: "cm-latex-center", flushright: "cm-latex-right" };
 
 const hide = Decoration.replace({});
@@ -793,9 +811,11 @@ function buildInline(view, ctx, blocks) {
       const depth = envs.filter((e) => LIST_ENVS.has(base(e.name))).length;
       if (depth) out.push(lineDeco(`cm-latex-li cm-latex-li-${Math.min(depth, 4)}`).range(line.from));
       for (const e of envs) {
-        const cls = envLine[base(e.name)] ?? (p.theorems.has(e.name) || /^(theorem|lemma|definition|proof|proposition|corollary|remark|example|block)$/.test(e.name) ? "cm-latex-theorem" : null);
+        const cls = envLine[base(e.name)] ?? (p.theorems.has(e.name) || THEOREMS.test(e.name) ? "cm-latex-theorem" : null);
         if (cls) out.push(lineDeco(cls).range(line.from));
       }
+      // Between paragraphs a blank line is a gap, not a line's worth of nothing.
+      if (!line.text.trim() && !mathAt(p, line.from)) out.push(lineDeco("cm-latex-blank").range(line.from));
       const lead = /^[ \t]+/.exec(line.text);
       if (lead && line.text.trim() && !mathAt(p, line.from)) replace(line.from, line.from + lead[0].length);
     }
@@ -832,7 +852,9 @@ function buildInline(view, ctx, blocks) {
           if (seen && !strict) replace(item.from, item.to, new Chip("↵", { cls: "cm-latex-setting", title: t("New line") }));
           break;
         case "item":
-          if (!seen || strict) break;
+          if (!seen) break;
+          if (!state.sliceDoc(state.doc.lineAt(item.from).from, item.from).trim()) out.push(lineDeco("cm-latex-item").range(state.doc.lineAt(item.from).from));
+          if (strict) break;
           if (item.label) { replace(item.from, item.label.from); out.push(markDeco("cm-md-strong").range(item.label.from, Math.max(item.label.from + 1, item.label.to))); replace(item.label.to, item.to, new Chip(" ", { cls: "" })); }
           else replace(item.from, item.to, new Chip(itemMark(item), { cls: `cm-latex-bullet${item.list === "enumerate" ? " numbered" : ""}` }));
           break;
@@ -872,9 +894,15 @@ function buildInline(view, ctx, blocks) {
           if (seen && !open) replace(item.from, item.to, new FileLink(/\.tex$/i.test(item.path) ? item.path : `${item.path}.tex`, ctx.docUrl(/\.\w+$/.test(item.path) ? item.path : `${item.path}.tex`)));
           break;
         case "block":
-          if (seen && !strict) replace(item.from, item.to, new Chip(t(BLOCK_NAMES[item.cmd] ?? item.cmd), { cls: `cm-latex-block${/page$|pagebreak/.test(item.cmd) ? " cm-latex-page" : ""}`, title: `\\${item.cmd}`, edit: 1 }));
+          // \maketitle right at the start prints what the title block above shows.
+          if (seen && !strict && item.cmd === "maketitle" && p.hasClass && !p.text.slice(p.preambleEnd, item.from).trim()) {
+            const line = state.doc.lineAt(item.from);
+            if (line.text.trim().length === item.to - item.from) out.push(lineDeco("cm-latex-thin").range(line.from));
+            replace(item.from, item.to, new Chip("", { cls: "cm-latex-tag", title: "\\maketitle", edit: 1 }));
+          } else if (seen && !strict) replace(item.from, item.to, new Chip(t(BLOCK_NAMES[item.cmd] ?? item.cmd), { cls: `cm-latex-block${/page$|pagebreak/.test(item.cmd) ? " cm-latex-page" : ""}`, title: `\\${item.cmd}`, edit: 1 }));
           break;
         case "setting":
+          if (seen && !open && state.doc.lineAt(item.from).text.trim().length === item.to - item.from) out.push(lineDeco("cm-latex-envline").range(state.doc.lineAt(item.from).from));
           if (seen && !open) replace(item.from, item.to, new Chip(item.cmd, { cls: "cm-latex-setting", title: p.text.slice(item.from, item.to), edit: 1 }));
           break;
         case "env": {
@@ -884,18 +912,21 @@ function buildInline(view, ctx, blocks) {
           const list = LIST_ENVS.has(name);
           const first = e.args?.[0];
           const extra = first && !/^(figure|table|minipage|multicols|tabular)/.test(name) && !e.verbatim ? plainText(p.text.slice(first.from, first.to)) : name === "frame" && !first ? plainText(/^\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(p.text.slice(e.bodyFrom, e.bodyFrom + 300))?.[1] ?? "") : "";
-          const label = list ? "" : `${t(p.theorems.get(e.name) ?? ENV_NAMES[name] ?? name)}${extra ? `: ${extra}` : ""}`;
+          const quote = /^(quote|quotation)$/.test(name);
+          const theorem = p.theorems.has(e.name) || THEOREMS.test(e.name);
+          const label = list || quote ? "" : `${t(p.theorems.get(e.name) ?? ENV_NAMES[name] ?? name)}${extra ? `: ${extra}` : ""}`;
           let headTo = e.bodyFrom;
           if (first && first.to + 1 > headTo) headTo = first.to + 1;
           if (e.from >= vf - 2000 && !touches(sel, e.from, headTo)) {
             const line = state.doc.lineAt(e.from);
             const alone = !state.sliceDoc(line.from, e.from).trim() && !state.sliceDoc(headTo, line.to).trim() && headTo <= line.to;
-            if (alone) out.push(lineDeco(list ? "cm-latex-thin" : "cm-latex-envline").range(line.from));
+            if (alone) out.push(lineDeco(list || quote ? "cm-latex-thin" : "cm-latex-envline").range(line.from));
+            if (alone && (theorem || name === "abstract")) out.push(lineDeco(theorem ? "cm-latex-theorem cm-latex-named" : "cm-latex-center cm-latex-named").range(line.from));
             if (headTo <= line.to) replace(e.from, headTo, new Chip(label || (alone ? "" : "▸"), { cls: "cm-latex-tag", title: `\\begin{${e.name}}`, edit: 7 }));
           }
           if (e.bodyTo <= vt && e.bodyTo >= vf && !touches(sel, e.bodyTo, e.to)) {
             const line = state.doc.lineAt(e.bodyTo);
-            if (!state.sliceDoc(line.from, e.bodyTo).trim() && !state.sliceDoc(e.to, line.to).trim()) out.push(lineDeco("cm-latex-thin").range(line.from));
+            if (!state.sliceDoc(line.from, e.bodyTo).trim() && !state.sliceDoc(e.to, line.to).trim()) out.push(lineDeco(theorem ? "cm-latex-thin cm-latex-theorem" : "cm-latex-thin").range(line.from));
             replace(e.bodyTo, e.to, new Chip("", { cls: "cm-latex-tag", title: `\\end{${e.name}}`, edit: 5 }));
           }
           break;

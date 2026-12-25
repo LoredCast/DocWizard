@@ -43,6 +43,7 @@ PREVIEW_TARGETS = {"html", "pdf-typst", "pdf-latex"}
 # absolute ones below TEXMFOUTPUT, which the worker sets to the job directory.
 LATEXMK = ["-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-synctex=1",
            "-jobname=document", "-outdir={job}/out", "-auxdir={job}/tmp/latex"]
+LATEX_PAGE, LATEX_PAGE_META = "_dokwizard_page.tex", "_dokwizard_page.json"  # written by latex_page.py
 LATEX_ENGINES = {"lualatex", "xelatex", "pdflatex"}
 BUILTIN_FILTERS = {"crossref", "pagebreak", "wordcount", "screenplay", "avscript", "slides"}
 
@@ -251,6 +252,33 @@ def latex_steps(layout: Layout, target: str, root: str, texts: dict[str, str] | 
              "keep_going": "out/document.pdf"}], []
 
 
+def _page_args(layout: Layout, layout_dir: Path, copies: list[tuple[Path, str]]) -> list[str]:
+    """pandoc's arguments for a web page in the layout's design; its stylesheets are added to *copies*."""
+    L, spec = str(layout_dir), layout.targets.get("html", {})
+    args = ["--lua-filter", f"{L}/_builtin/wide.lua", "--to", "html5", "--mathml", "--section-divs"]
+    if spec.get("template"):
+        args += ["--template", f"{L}/{spec['template']}"]
+    for i, css in enumerate(spec.get("css", [])):
+        name = f"_layout/{i}-{os.path.basename(css)}"
+        copies.append((layout_dir / css, name))
+        args += ["--css", name]
+    return args
+
+
+def latex_page_steps(layout: Layout, layout_dir: Path, texts: dict[str, str]) -> tuple[list[dict], list[tuple[Path, str]]]:
+    """A LaTeX document as a web page: pandoc reads what latex_page.prepare made of it (§9.5)."""
+    L = str(layout_dir)
+    copies: list[tuple[Path, str]] = []
+    args = [LATEX_PAGE, "--from", "latex", "--standalone", "--metadata-file", "../options.json",
+            "--metadata-file", LATEX_PAGE_META, "--resource-path", f".:{L}/_csl",
+            "--lua-filter", f"{L}/_builtin/lang.lua", "--lua-filter", f"{L}/_builtin/latexpage.lua",
+            "--citeproc", "--lua-filter", f"{L}/_builtin/quotes.lua", *_page_args(layout, layout_dir, copies),
+            "-o", f"../out/{OUTPUTS['html']}"]
+    if json.loads(texts[LATEX_PAGE_META])["dw-latex"]["toc"]:
+        args.append("--toc")
+    return [{"tool": "pandoc", "args": args}], copies
+
+
 def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str], options: dict,
                  approved_layout_filters: bool, texts: dict[str, str] | None = None,
                  ) -> tuple[list[dict], list[tuple[Path, str]]]:
@@ -258,6 +286,8 @@ def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str
     the project's documents, which say what a LaTeX project needs."""
     L = str(layout_dir)
     if inputs and inputs[0].endswith(".tex"):
+        if target == "html" and texts and LATEX_PAGE in texts:
+            return latex_page_steps(layout, layout_dir, texts)
         return latex_steps(layout, target, inputs[0], texts)
     spec = layout.targets.get(target if target != "typ-source" else "pdf-typst", {})
     common = [*inputs, "--from", "markdown", "--standalone", "--metadata-file", "../options.json",
@@ -280,13 +310,7 @@ def pandoc_steps(layout: Layout, layout_dir: Path, target: str, inputs: list[str
     copies: list[tuple[Path, str]] = []
     out = f"../out/{OUTPUTS[target]}"
     if target == "html":
-        args = [*common, "--lua-filter", f"{L}/_builtin/wide.lua", "--to", "html5", "--mathml", "--section-divs"]
-        if spec.get("template"):
-            args += ["--template", f"{L}/{spec['template']}"]
-        for i, css in enumerate(spec.get("css", [])):
-            name = f"_layout/{i}-{os.path.basename(css)}"
-            copies.append((layout_dir / css, name))
-            args += ["--css", name]
+        args = [*common, *_page_args(layout, layout_dir, copies)]
         return [{"tool": "pandoc", "args": [*args, "-o", out]}], copies
     if target in ("pdf-typst", "typ-source"):
         args = [*common, "--to", "typst"]

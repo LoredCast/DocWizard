@@ -3,7 +3,7 @@
 // passphrases, recovery codes and keys, which must appear nowhere.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
@@ -13,6 +13,8 @@ import { startServer } from "./server.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const PASSWORD = ["a", "long", "enough", "password"].join(" ");
 const RENDERS = Boolean(process.env.DOKWIZARD_FONTS_DIR); // set where the browser renderer is installed
+
+const TEX = RENDERS && existsSync(new URL("../../web/vendor/browser-tex/VERSION", import.meta.url));
 
 let server;
 let browser;
@@ -255,6 +257,26 @@ test("encrypted projects: writing, sharing, versions, recovery, conversion, and 
   assert.equal((await anna.request.get(plain)).status(), 404);
   secrets.add("Heuschnupfen");
   nothingLeaked();
+
+  // -- LaTeX: written as main.tex and built here, without telling the server which files the text names -------
+  if (TEX) {
+    await anna.goto("/");
+    await anna.click('[data-open-dialog="new-project"]');
+    await anna.fill('#new-project input[name="name"]', "Geheimnisprojekt Beta");
+    await anna.check('#new-project input[name="format"][value="latex"]');
+    await anna.check('#new-project input[name="encrypt"]');
+    await anna.click('#new-project button[type="submit"]');
+    await anna.waitForURL(/\/e\/ep_[0-9a-f]{32}\/ef_/);
+    await anna.locator(".cm-line", { hasText: "Write here." }).click();
+    await anna.keyboard.press("Home");
+    await anna.keyboard.type("Quittenmarmelade \\IfFileExists{Fliederbusch.sty}{}{} ");
+    await saved(anna);
+    await anna.waitForFunction(() => /Quittenmarmelade/.test(document.querySelector(".pdf-viewer")?.textContent), null, { timeout: 90_000 });
+    await anna.goto(anna.url().replace(/\/ef_.*/, ""));
+    await anna.waitForSelector('table.files :text("references.bib")');
+    assert.equal(await anna.locator('table.files :text(".md")').count(), 0);
+    nothingLeaked();
+  }
 
   assert.deepEqual([...anna.problems, ...ben.problems], []);
 });

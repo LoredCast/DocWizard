@@ -4,6 +4,7 @@
 // pictures and bibliography are listed under "Other files". Everything goes through the project
 // and document APIs the project page uses.
 import { api, confirmDialog, el, t, toast } from "../ui/dom.js";
+import { encodeText } from "./latex-table.js";
 
 const docUrl = (projectId, path) => `/p/${projectId}/${path.split("/").map(encodeURIComponent).join("/")}`;
 const isMarkdown = (path) => /\.(md|markdown)$/i.test(path);
@@ -25,12 +26,12 @@ export function slugify(title) {
 
 // Where a new chapter goes: next to the last chapter, numbered after it when chapters are numbered
 // (chapters/02-background.md is followed by chapters/03-<title>.md).
-export function newChapterPath(chapters, currentPath, title, taken) {
+export function newChapterPath(chapters, currentPath, title, taken, ending = ".md") {
   const last = chapters.length ? chapters[chapters.length - 1] : currentPath;
   const { dir } = parts(last ?? "");
   let prefix = "";
   // Numbered after every numbered file in that folder, in the book or not.
-  const numbered = [...chapters, ...taken].filter((p) => parts(p).dir === dir && isMarkdown(p))
+  const numbered = [...chapters, ...taken].filter((p) => parts(p).dir === dir && (ending === ".md" ? isMarkdown(p) : p.toLowerCase().endsWith(ending)))
     .map((p) => /^(\d+)-/.exec(parts(p).stem)).filter(Boolean);
   if (numbered.length) {
     const width = numbered[numbered.length - 1][1].length;
@@ -38,8 +39,8 @@ export function newChapterPath(chapters, currentPath, title, taken) {
     prefix = `${String(next).padStart(width, "0")}-`;
   }
   const base = `${dir}${prefix}${slugify(title)}`;
-  let path = `${base}.md`;
-  for (let n = 2; taken.has(path); n++) path = `${base}-${n}.md`;
+  let path = `${base}${ending}`;
+  for (let n = 2; taken.has(path); n++) path = `${base}-${n}${ending}`;
   return path;
 }
 
@@ -312,9 +313,12 @@ export class ChaptersDrawer {
 
   async create(title, chapters) {
     const taken = new Set(this.tree.map((f) => f.path));
-    const path = newChapterPath(chapters, isMarkdown(this.docPath) ? this.docPath : null, title, taken);
+    const latex = !isMarkdown(this.docPath) && (/\.tex$/i.test(this.docPath) || this.build.some((p) => p.endsWith(".tex")));
+    const path = newChapterPath(chapters, isMarkdown(this.docPath) || latex ? this.docPath : null, title, taken, latex ? ".tex" : ".md");
+    // A part of the document, to be put in with \input or \include, so without a preamble.
+    const text = latex ? `\\section{${encodeText(title)}}\n\n` : `# ${title}\n\n`;
     try {
-      await api("POST", `/api/projects/${this.projectId}/documents`, { path, text: `# ${title}\n\n` });
+      await api("POST", `/api/projects/${this.projectId}/documents`, { path, text });
       if (chapters.length && this.canBuild) await api("PATCH", `/api/projects/${this.projectId}`, { buildInputs: [...this.withOrder(chapters), path] });
       await this.settle?.();
       location.href = docUrl(this.projectId, path);

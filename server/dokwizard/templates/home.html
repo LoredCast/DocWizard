@@ -138,14 +138,31 @@
     <h2 id="new-project-title">{{ _("New project") }}</h2>
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     <label>{{ _("Name") }} <input name="name" required maxlength="120" autofocus></label>
-    <label>{{ _("Layout") }}
-      <select name="layout">
-        {% for lay in layouts %}<option value="{{ lay.id }}" {% if lay.id == default_layout %}selected{% endif %}>{{ lay.name }}</option>{% endfor %}
+    <fieldset class="plain format-choice">
+      <legend>{{ _("Write in") }}</legend>
+      <label class="choice"><input type="radio" name="format" value="markdown" checked> Markdown</label>
+      <label class="choice"><input type="radio" name="format" value="latex"> LaTeX</label>
+    </fieldset>
+    <label class="for-latex">{{ _("Start with") }}
+      <select name="start">
+        <option value="article">{{ _("Article") }}</option>
+        <option value="report">{{ _("Report or thesis") }}</option>
+        <option value="slides">{{ _("Slides") }}</option>
+        <option value="letter">{{ _("Letter") }}</option>
+        <option value="empty">{{ _("Empty document") }}</option>
+        {% if latex_templates %}<optgroup label="{{ _('Installed templates') }}">
+        {% for lay in latex_templates %}<option value="layout:{{ lay.id }}">{{ lay.name }}</option>{% endfor %}
+        </optgroup>{% endif %}
       </select>
     </label>
-    <label class="choice"><input type="checkbox" name="starter" value="1" checked> {{ _("Start with sample files for the layout") }}</label>
+    <label class="for-markdown">{{ _("Layout") }}
+      <select name="layout">
+        {% for lay in layouts if lay.manifest.get("starter") != "latex-bundle" or lay.id == default_layout %}<option value="{{ lay.id }}" {% if lay.id == default_layout %}selected{% endif %}>{{ lay.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="choice for-markdown"><input type="checkbox" name="starter" value="1" checked> {{ _("Start with sample files for the layout") }}</label>
     {% if encrypted_offered %}<label class="choice" hidden><input type="checkbox" name="encrypt" value="1"> {{ _("Encrypt it: only you and people you invite can read it, not even this server") }}</label>{% endif %}
-    <p class="hint muted">{{ _("Have a Word file already?") }} <button type="button" class="link" data-import-word>{{ _("Import it instead") }}</button></p>
+    <p class="hint muted for-markdown">{{ _("Have a Word file already?") }} <button type="button" class="link" data-import-word>{{ _("Import it instead") }}</button></p>
     <div class="buttons">
       <button type="button" data-close-dialog>{{ _("Cancel") }}</button>
       <button type="submit" class="primary">{{ _("Create") }}</button>

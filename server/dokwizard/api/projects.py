@@ -12,7 +12,7 @@ from ..citations import lookup
 from ..netpolicy import FetchError, PolicyError
 from ..http.request import HTTPError, Request, bad_request, not_found
 from ..http.response import Response, json_response, user_content
-from ..projects import docx_import, files, fountain, history, starters, timeline
+from ..projects import docx_import, files, fountain, history, latex_starters, starters, timeline
 from ..projects.quota import QuotaExceeded
 from ..projects import service as svc
 from ..render import fields, languages
@@ -82,13 +82,14 @@ async def document_access(app, req: Request, doc_id: str, capability: str):
 
 
 async def create_project_with_starter(app, user, name: str, layout: str, starter: bool = True,
-                                     lang: str = "en") -> tuple[str, str | None, str | None]:
+                                     lang: str = "en", latex: str | None = None) -> tuple[str, str | None, str | None]:
     """Create a project and, with *starter*, the files its layout starts with (projects/starters.py).
+    *latex* makes it a LaTeX project, starting as one of latex_starters.STARTS.
     Returns the project id and the id and path of the document to open first."""
     today = dt.date.today().isoformat()
     lay = app.layouts.get(layout) if app.layouts.exists(layout) else None
     extra = fields.starter_lines(lay) if lay is not None else []
-    plan = starters.for_layout(lay, lang, user.display_name, today, extra) if starter else None
+    plan = latex_starters.for_start(latex, lang, user.display_name) if latex else starters.for_layout(lay, lang, user.display_name, today, extra) if starter else None
     planned_bytes = (
         sum(len(text.encode()) for _, text in plan.files) + sum(len(raw) for _, raw in plan.assets)
         if plan else 1
@@ -222,12 +223,26 @@ def register(app) -> None:
         layout = str(body.get("layout") or app.policy("default_layout"))
         if not app.layouts.usable(layout, req.user):
             raise bad_request("Unknown layout.")
+        latex = body.get("latex")
+        if latex is not None and latex not in latex_starters.STARTS:
+            raise bad_request(f"latex is one of {', '.join(latex_starters.STARTS)}.")
         try:
             pid, main, main_path = await create_project_with_starter(
-                app, req.user, str(body.get("name", "")), layout, bool(body.get("starter", True)), app.lang_of(req))
+                app, req.user, str(body.get("name", "")), layout, bool(body.get("starter", True)), app.lang_of(req),
+                latex=latex)
         except ValueError as exc:
             raise bad_request(str(exc)) from None
         return json_response({"id": pid, "mainDocument": main, "mainPath": main_path}, 201)
+
+    async def latex_start(req: Request) -> Response:
+        """The files of a LaTeX start, for encrypted projects, which the browser makes itself (§15.1)."""
+        if req.user is None:
+            raise HTTPError(403, "forbidden", "Log in to create projects.")
+        start = req.param("start")
+        if start not in latex_starters.STARTS:
+            raise not_found("Unknown start.")
+        plan = latex_starters.for_start(start, app.lang_of(req), req.user.display_name)
+        return json_response({"files": [{"path": path, "text": text} for path, text in plan.files]})
 
     async def get_project(req: Request) -> Response:
         project, role = await project_access(app, req, req.param("id"), "read")
@@ -708,6 +723,7 @@ def register(app) -> None:
 
     r.add("GET", "/api/projects", list_projects)
     r.add("POST", "/api/projects", create_project)
+    r.add("GET", "/api/latex-starts/{start}", latex_start)
     r.add("POST", "/api/projects/{id}/references", add_reference)
     r.add("GET", "/api/projects/{id}", get_project, guest=True)
     r.add("PATCH", "/api/projects/{id}", patch_project, guest=True)

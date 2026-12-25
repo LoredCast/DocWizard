@@ -372,6 +372,9 @@ def parse_diagnostics(tool: str, stderr: str) -> list[dict]:
             if key not in seen:
                 seen.add(key)
                 diags.append(d)
+        # An empty document isn't a mistake, but there is no PDF to show for it either.
+        if not any(d["severity"] == "error" for d in diags) and any(x.startswith("No pages of output") for x in lines):
+            diags.append({"tool": "latex", "severity": "error", "message": "No pages of output."})
     else:
         for line in lines:
             text = line.strip()

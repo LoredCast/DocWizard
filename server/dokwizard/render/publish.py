@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ..logs import fields
 from ..projects import files
-from . import edition, frontmatter
+from . import edition, frontmatter, latex_page
 
 log = logging.getLogger("dokwizard.publish")
 
@@ -145,10 +145,11 @@ class Publisher:
                 raise PublishError(message or "The document couldn't be rendered.")
             # Downloads: (rendered file, name in the site, label).
             downloads: list[tuple[Path, str, str]] = []
-            for column, target, name, label in (("with_pdf", "pdf-typst", "document.pdf", "PDF"),
+            latex = pub["doc_path"].endswith(".tex")
+            for column, target, name, label in (("with_pdf", "pdf-latex" if latex else "pdf-typst", "document.pdf", "PDF"),
                                                 ("with_epub", "epub", "document.epub", "EPUB"),
                                                 ("with_docx", "docx", "document.docx", "Word (DOCX)")):
-                if not pub[column]:
+                if not pub[column] or (latex and column != "with_pdf"):
                     continue
                 out = await renderer.render(project, target, doc_path=pub["doc_path"], anonymize=anonymize)
                 if out is None or out.status != "ok":
@@ -193,7 +194,14 @@ class Publisher:
             inputs = renderer.inputs_for(project, doc_path, snap)
         except Exception:  # noqa: BLE001 - the render itself succeeded
             inputs = [doc_path]
-        text = snap.texts.get(inputs[0] if inputs else doc_path, "")
+        main = inputs[0] if inputs else doc_path
+        if main.endswith(".tex") and main in snap.texts:
+            meta = await asyncio.to_thread(latex_page.metadata, snap, main)
+            year = re.search(r"\b(?:19|20)\d\d\b", meta["date"])
+            return {"title": meta["title"], "authors": [] if anonymize else meta["authors"],
+                    "year": year[0] if year else time.strftime("%Y"),
+                    "lang": meta["lang"] or project.get("lang") or "en"}
+        text = snap.texts.get(main, "")
         title = frontmatter.value(text, "title")
         date = frontmatter.value(text, "date")
         year = re.match(r"\s*(\d{4})", date).group(1) if isinstance(date, str) and re.match(r"\s*\d{4}", date) \

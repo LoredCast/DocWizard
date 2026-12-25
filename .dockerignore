@@ -8,3 +8,7 @@ deploy/dokwizard.toml
 deploy/docwizard.toml
 deploy/secrets
 tests
+# Fetched, and checked, while the images are built.
+web/vendor/browser-render
+web/vendor/browser-tex
+web/vendor/harper

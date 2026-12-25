@@ -38,7 +38,7 @@ from ..logs import fields
 from ..projects import docx_import, fountain
 from ..projects import service as svc
 from . import anonymize as anonymizer
-from . import jobs, sample, synctex
+from . import jobs, latex_page, sample, synctex
 from .layouts import Layout, LayoutError
 from .worker_client import WorkerPool, WorkerUnavailable
 
@@ -185,6 +185,7 @@ class Renderer:
         self.rejections = 0
         self._rate: TokenBucket | None = None
         self._latex_today: dict[str, tuple[str, int]] = {}
+        self._picture_locks: dict[str, asyncio.Lock] = {}
         self._inflight: dict[str, asyncio.Future] = {}
         self._latest: dict[tuple, int] = {}
         self._seq = 0
@@ -383,7 +384,11 @@ class Renderer:
         md = sorted(p for p in snap.texts if p.endswith((".md", ".markdown")))
         if md:
             return [md[0]]
-        raise HTTPError(400, "no_input", "This project has no Markdown document to render.")
+        roots = sorted((p for p in snap.texts if p.endswith(".tex") and _is_root(snap.texts[p])),
+                       key=lambda p: (p != "main.tex", p.count("/"), p))
+        if roots:
+            return [roots[0]]
+        raise HTTPError(400, "no_input", "This project has no document to render.")
 
     def resolve_layout(self, project: dict, requested: str | None) -> Layout:
         layout_id = project["layout_id"]
@@ -413,9 +418,10 @@ class Renderer:
         options = layout.validate_options(options)
         snap, versions = await self.snapshot(project["id"])
         inputs = self.inputs_for(project, doc_path, snap) if target != "md-source" else []
-        if inputs and inputs[0].endswith(".tex") and target != "pdf-latex":
-            raise HTTPError(400, "bad_target", "LaTeX documents build as PDF with LaTeX, or export as the "
-                                               "project source.")
+        latex = bool(inputs) and inputs[0].endswith(".tex")
+        if latex and target not in ("pdf-latex", "html"):
+            raise HTTPError(400, "bad_target", "LaTeX documents build as PDF with LaTeX or as a web page, or export "
+                                               "as the project source.")
         # Double-blind exports leave out who wrote it; the others leave out the anonymized
         # wording in .blind passages (§9.11).
         # The project source gets every document anonymized.
@@ -428,6 +434,8 @@ class Renderer:
                                         dict(snap.assets))
         elif target == "docx" and inputs and inputs[0].endswith((".md", ".markdown")):
             snap = await self._with_comments(project["id"], inputs[0], snap)
+        if latex and target == "html":
+            snap = await self._latex_page(project, layout, inputs[0], snap, actor)
         lang = project.get("lang") or None
         # The project's document language changes the output, so it is part of the key (§9.8).
         key_options = {**options, "@lang": lang} if lang else options
@@ -474,6 +482,39 @@ class Renderer:
             raise
         finally:
             self._inflight.pop(key, None)
+
+    async def _latex_page(self, project: dict, layout: Layout, root: str, snap: jobs.ProjectSnapshot,
+                          actor: str | None) -> jobs.ProjectSnapshot:
+        """The project as pandoc needs it for a web page of a LaTeX document (§9.5), with the drawings LaTeX
+        makes. They are built once and kept; without LaTeX the page says where a drawing belongs."""
+        page = await asyncio.to_thread(latex_page.prepare, snap, root)
+        if page.pictures is None:
+            return page.snap
+        inputs = [latex_page.PICTURES]
+        key = jobs.cache_key(project["id"], page.pictures.digest(), layout, "pdf-latex", inputs, {}, self.worker.versions)
+        result = self._cached(key, "pdf-latex")
+        if result is None:
+            async with self._picture_locks.setdefault(key, asyncio.Lock()):
+                result = self._cached(key, "pdf-latex") or await self._draw(key, project, layout, inputs, page.pictures,
+                                                                          actor)
+            self._picture_locks.pop(key, None)
+        if result is not None and result.status == "ok":
+            page.snap.assets[latex_page.PICTURES_PDF] = (key, self.renders_dir / key / result.output)
+        return page.snap
+
+    async def _draw(self, key: str, project: dict, layout: Layout, inputs: list[str], snap: jobs.ProjectSnapshot,
+                    actor: str | None) -> RenderResult | None:
+        policy = await self.owner_policy(project["id"])
+        try:
+            self.check_latex_allowed(policy)
+            self.check_time(policy, "pdf-latex", True)
+            self.check_latex_quota(actor, charge=False)
+        except HTTPError:
+            return None
+        async with self.slot("pdf-latex", policy["priority"]):
+            self.check_latex_quota(actor, charge=True)
+            return await self._timed("pdf-latex", self._run(key, project["id"], "pdf-latex", layout, inputs, {}, snap,
+                                                            timeout=policy["timeout"], owner=policy["owner"]))
 
     async def _with_comments(self, project_id: str, path: str, snap: jobs.ProjectSnapshot) -> jobs.ProjectSnapshot:
         """Word exports keep the open comment threads as Word comments (§8.11)."""

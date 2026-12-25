@@ -175,7 +175,9 @@
     </div>
     <fieldset class="export-formats">
       <legend>{{ _("Other formats") }}</legend>
-      {% if doc.kind != "latex" %}
+      {% if doc.kind == "latex" %}
+      <label class="choice"><input type="radio" name="target" value="html" checked> {{ _("Web page (HTML)") }}</label>
+      {% else %}
       <label class="choice"><input type="radio" name="target" value="docx" checked> Word (DOCX)</label>
       <label class="choice"><input type="radio" name="target" value="odt"> OpenDocument (ODT)</label>
       <label class="choice"><input type="radio" name="target" value="html"> {{ _("Web page (HTML)") }}</label>
@@ -184,7 +186,7 @@
       <label class="choice"><input type="radio" name="target" value="pdf-typst" data-handout> {{ _("Handout PDF (slides with notes)") }}</label>{% endif %}
       {% if layout.public is defined and layout.public().script %}<label class="choice"><input type="radio" name="target" value="fountain"> {{ _("Fountain screenplay") }}</label>{% endif %}
       {% endif %}
-      <details class="export-tech"{% if doc.kind == "latex" %} open{% endif %}>
+      <details class="export-tech">
         <summary>{{ _("Source & technical formats") }}</summary>
         {% if doc.kind != "latex" %}
         <label class="choice"><input type="radio" name="target" value="pdf-latex"> {{ _("PDF via LaTeX") }}</label>
@@ -193,7 +195,7 @@
         <label class="choice"><input type="radio" name="target" value="typ-source"> {{ _("Typst source") }}</label>
         <label class="choice"><input type="radio" name="target" value="tex-source"> {{ _("LaTeX source") }}</label>
         {% endif %}
-        <label class="choice"><input type="radio" name="target" value="md-source"{% if doc.kind == "latex" %} checked{% endif %}> {{ _("Project source (zip)") }}</label>
+        <label class="choice"><input type="radio" name="target" value="md-source"> {{ _("Project source (zip)") }}</label>
       </details>
     </fieldset>
     <label class="choice" title="{{ _('Leaves out authors, affiliations, acknowledgements, funding and passages marked .unblind, also from the file’s metadata') }}"><input type="checkbox" name="anonymize" id="export-anonymize"> {{ _("Anonymize for double-blind review") }}</label>
@@ -225,8 +227,8 @@
     <fieldset class="plain">
       <legend>{{ _("Downloads") }}</legend>
       <label class="choice"><input type="checkbox" name="withPdf"> {{ _("Offer a PDF download") }}</label>
-      <label class="choice"><input type="checkbox" name="withEpub"> {{ _("Offer an EPUB download") }}</label>
-      <label class="choice"><input type="checkbox" name="withDocx"> {{ _("Offer a Word download") }}</label>
+      <label class="choice"{% if doc.kind == "latex" %} hidden{% endif %}><input type="checkbox" name="withEpub"> {{ _("Offer an EPUB download") }}</label>
+      <label class="choice"{% if doc.kind == "latex" %} hidden{% endif %}><input type="checkbox" name="withDocx"> {{ _("Offer a Word download") }}</label>
     </fieldset>
     <fieldset class="plain">
       <legend>{{ _("Readers") }}</legend>
