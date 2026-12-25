@@ -1371,6 +1371,7 @@ DocWizard knows accounts and limits, not prices or payments. A separate program,
 
 - `GET /api/service/accounts/{id}`: an account's use and limits. `PUT /api/service/accounts/{id}/limits` sets `quotaBytes`, `renderPriority`, `renderSecondsMonth`, `renderTimeoutSeconds` and `plan` (a name shown in the settings). `null` goes back to the server's default. The key is sent as a bearer token; changes are in the audit log.
 - With `hosting.account_url`, the settings link to `/account/plan`, which sends the person there with a `ticket`: base64url JSON (`id`, `name`, `email` if confirmed, `lang`, `exp`, `nonce`), a dot, and its HMAC-SHA256 over `docwizard-ticket:` and that text. It is valid for 60 seconds, and the other side must accept each nonce only once.
+- Accounts are told apart by `id`, which is never given out again after an account was deleted. A deleted account answers 404; its number stays empty.
 
 ## 14. Sharing, guests and publishing
 

@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from docwizard.auth import users
 from docwizard.http.request import HTTPError
 from docwizard.render.scheduler import Slots
 from tests.asgi_client import Client
@@ -135,3 +136,11 @@ async def test_render_time_runs_out(client, app):
     # A new month starts at zero.
     await app.db.execute("UPDATE render_usage SET month = '2020-01'")
     assert not (await app.renderer.owner_policy(pid))["time_used"]
+
+
+async def test_account_numbers_are_never_given_out_twice(app):
+    """Otherwise a new account would inherit what a service keeps under the number of a deleted one."""
+    first = await app.db.write(lambda c: users.create(c, "first", None))
+    last = await app.db.write(lambda c: users.create(c, "last", None))
+    await app.db.write(lambda c: c.execute("DELETE FROM users WHERE id IN (?, ?)", (first, last)))
+    assert await app.db.write(lambda c: users.create(c, "new", None)) == last + 1
