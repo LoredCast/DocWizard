@@ -85,6 +85,7 @@ const kind = snap.doc.kind;
 const readOnly = !snap.can.edit;
 const isMarkdown = kind === "markdown";
 const isLatex = kind === "latex";
+const buildsLatex = isLatex || Boolean(snap.latexProject); // also its .bib and .sty files
 // The review view (§14.1): the text as it reads, read-only, for commenting and suggesting.
 const review = Boolean(snap.review) && isMarkdown;
 // Screenplay layouts: scenes in the outline, character names to complete, a page estimate.
@@ -855,8 +856,10 @@ const previewError = $("#preview-error");
 const narrow = window.matchMedia("(max-width: 900px)");
 // LaTeX documents preview the project's root as a PDF built with LaTeX; Markdown uses the
 // layout's PDF engine (§9.5).
-const pdfTarget = isLatex ? "pdf-latex" : (snap.layout.defaultPdf === "pdf-latex" ? "pdf-latex" : "pdf-typst");
-let target = isLatex || stored("dw.previewTarget", "html") === "pdf" ? pdfTarget : "html";
+const pdfTarget = buildsLatex ? "pdf-latex" : (snap.layout.defaultPdf === "pdf-latex" ? "pdf-latex" : "pdf-typst");
+// A LaTeX document opens as its PDF, also for someone who reads Markdown as a web page.
+const targetKey = buildsLatex ? "dw.latexPreviewTarget" : "dw.previewTarget";
+let target = stored(targetKey, buildsLatex ? "pdf" : "html") === "pdf" ? pdfTarget : "html";
 let previewOn = stored(review ? "dw.reviewPreview" : "dw.preview", review ? "off" : "on") === "on";
 let previewTimer = null;
 let shown = { html: -1, "pdf-typst": -1, "pdf-latex": -1 };
@@ -904,16 +907,13 @@ const pdf = new PdfPreview(pane, {
   label: t("PDF preview"),
   scrollRatio: takeScrollRatio(),
 });
-if (isLatex) {
-  for (const radio of document.querySelectorAll('input[name="preview-target"]')) radio.closest("label").hidden = true;
-}
-
 $(`input[name="preview-target"][value="${target === "html" ? "html" : "pdf"}"]`).checked = true;
 
 // PDFs made in this browser (§6.4): as you type, without the server, and offline. Chosen with
 // "In this browser"; the offline editor, and an editor whose connection dropped, always use it.
-const canLocal = Boolean(snap.browserRender) && pdfTarget === "pdf-typst";
-let localOn = canLocal && (Boolean(offlineRecord) || stored("dw.localRender", "off") === "on");
+const canLocal = Boolean(snap.browserRender) && (buildsLatex || pdfTarget === "pdf-typst");
+const localKey = buildsLatex ? "dw.localLatex" : "dw.localRender";
+let localOn = canLocal && (Boolean(offlineRecord) || stored(localKey, "off") === "on");
 let local = null;
 let lastServerPdf = null;
 const localToggle = $("#local-render");
@@ -923,8 +923,8 @@ if (localToggle) {
   localToggle.disabled = Boolean(offlineRecord);
   localToggle.addEventListener("change", () => {
     localOn = localToggle.checked;
-    store("dw.localRender", localOn ? "on" : "off");
-    if (localOn && target !== "pdf-typst") $('input[name="preview-target"][value="pdf"]').click();
+    store(localKey, localOn ? "on" : "off");
+    if (localOn && target !== pdfTarget) $('input[name="preview-target"][value="pdf"]').click();
     else requestPreview(0);
   });
 }
@@ -937,14 +937,18 @@ function showDiagnostic(text, title = text) {
 }
 
 let localSeq = 0;
+let localDone = false;
 async function renderLocally() {
-  local ??= new LocalRenderer({ projectId, docId, offline: Boolean(offlineRecord) });
+  local ??= new LocalRenderer({ projectId, docId, offline: Boolean(offlineRecord), tex: buildsLatex });
   const mine = ++localSeq;
-  setPreviewState(t("Rendering in this browser…"));
+  setPreviewState(buildsLatex && !localDone ? t("Loading LaTeX into this browser…") : t("Rendering in this browser…"));
   try {
     const out = await local.render(view.state.doc.toString());
-    if (!out || mine !== localSeq || target !== "pdf-typst") return;
+    if (!out) return;
+    localDone = true;
+    if (mine !== localSeq || target !== pdfTarget) return;
     showDiagnostic("");
+    if (buildsLatex) showProblems(out.diagnostics);
     clearPreviewError("pdf");
     pdf.showData(out.pdf);
     pane.dataset.madeIn = "browser";
@@ -953,6 +957,10 @@ async function renderLocally() {
     if (mine !== localSeq) return;
     setPreviewState(t("Preview failed"));
     const message = String(err.message ?? err);
+    if (err.diagnostics?.length) {
+      showProblems(err.diagnostics);
+      return;
+    }
     showDiagnostic(err.status === 404 || message === "not available offline"
       ? t("The PDF preview isn't available offline yet: open it once while online.")
       : message.split("\n")[0], message);
@@ -1035,7 +1043,7 @@ $("#toggle-preview").addEventListener("click", () => {
 for (const radio of document.querySelectorAll('input[name="preview-target"]')) {
   radio.addEventListener("change", () => {
     target = radio.value === "pdf" ? pdfTarget : "html";
-    store("dw.previewTarget", radio.value);
+    store(targetKey, radio.value);
     applyPreviewLayout();
     requestPreview(0);
   });
@@ -1050,8 +1058,8 @@ darkPaper.addEventListener("change", () => {
 function requestPreview(delay) {
   clearTimeout(previewTimer);
   if (!previewVisible()) return;
-  const inBrowser = canLocal && target === "pdf-typst";
-  delay ??= inBrowser && localOn ? 400 : target === "html" ? 300 : 1000;
+  const inBrowser = canLocal && target === pdfTarget;
+  delay ??= inBrowser && localOn ? (buildsLatex ? 700 : 400) : target === "html" ? 300 : 1000;
   previewTimer = setTimeout(() => {
     if (inBrowser && localOn) {
       renderLocally();
@@ -1064,10 +1072,11 @@ function requestPreview(delay) {
   }, delay);
 }
 
-function showRendered(msg) {
+// The first error next to the preview, and LaTeX's all below the text.
+function showProblems(diagnostics = [], from = pdfTarget) {
   const diag = $("#diagnostic");
-  const errors = (msg.diagnostics ?? []).filter((d) => d.severity === "error");
-  if (isLatex && msg.target === "pdf-latex") problems.rendered(view.state.doc.length ? msg.diagnostics ?? [] : []);
+  const errors = diagnostics.filter((d) => d.severity === "error");
+  if (isLatex && from === "pdf-latex") problems.rendered(view.state.doc.length ? diagnostics : []);
   if (errors.length) {
     const d = errors[0];
     const elsewhere = d.file && !snap.doc.path.endsWith(d.file);
@@ -1079,6 +1088,12 @@ function showRendered(msg) {
     diag.className = "";
     diag.title = "";
   }
+  // The server has more packages than the browser.
+  if (errors.some((d) => d.missing)) diag.append(" ", t("The LaTeX in this browser may lack it. Untick “In this browser” to build on the server."));
+}
+
+function showRendered(msg) {
+  if (!(localOn && msg.target === pdfTarget)) showProblems(msg.diagnostics, msg.target);
   if (msg.target === "html" && msg.url && (msg.version ?? 0) >= deckVersion) {
     deckVersion = msg.version ?? 0;
     deckUrl = msg.url;
@@ -1086,7 +1101,7 @@ function showRendered(msg) {
   }
   if (msg.target !== target) return;
   if (msg.url && msg.target !== "html") lastServerPdf = msg.url;
-  if (localOn && msg.target === "pdf-typst") return;
+  if (localOn && msg.target === pdfTarget) return;
   if (!msg.url) {
     // "limited": a render limit of the server; the next edit tries again.
     setPreviewState(msg.status === "limited" ? t("Preview paused") : t("Preview failed"));
@@ -2112,12 +2127,10 @@ function paletteItems() {
   // The preview.
   add({ id: "preview", label: previewVisible() ? t("Hide preview") : t("Show preview"), group: t("Preview"),
         run: () => $("#toggle-preview").click() });
-  if (!isLatex) {
-    add({ id: "preview:html", label: t("Preview as HTML"), group: t("Preview"), detail: target === "html" ? t("on") : "",
-          run: () => { $('input[name="preview-target"][value="html"]').click(); showPreview(); } });
-    add({ id: "preview:pdf", label: t("Preview as PDF"), group: t("Preview"), detail: target !== "html" ? t("on") : "",
-          run: () => { $('input[name="preview-target"][value="pdf"]').click(); showPreview(); } });
-  }
+  add({ id: "preview:html", label: t("Preview as HTML"), group: t("Preview"), detail: target === "html" ? t("on") : "",
+        run: () => { $('input[name="preview-target"][value="html"]').click(); showPreview(); } });
+  add({ id: "preview:pdf", label: t("Preview as PDF"), group: t("Preview"), detail: target !== "html" ? t("on") : "",
+        run: () => { $('input[name="preview-target"][value="pdf"]').click(); showPreview(); } });
   add({ id: "preview:dark", label: t("Dark paper"), group: t("Preview"), detail: darkPaper.checked ? t("on") : "",
         run: () => darkPaper.click() });
   if (target !== "html") {

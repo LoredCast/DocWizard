@@ -108,6 +108,11 @@ jobs:
       - name: Install the browser renderer (pandoc and Typst as WebAssembly)
         run: python3 -I deploy/fetch_tools.py --browser-render web/vendor/browser-render
 
+      - name: Install TeX for the browser
+        run: |
+          command -v lz4 || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lz4)
+          python3 -I deploy/fetch_tools.py --browser-tex web/vendor/browser-tex
+
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-package-lock playwright@1.66.1 axe-core@4.10.3

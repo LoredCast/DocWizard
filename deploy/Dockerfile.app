@@ -32,6 +32,9 @@ RUN python3 -I deploy/fetch_tools.py --harper web/vendor/harper
 # only when these files are here. --build-arg BROWSER_RENDER=0 leaves them out.
 ARG BROWSER_RENDER=1
 RUN if [ "$BROWSER_RENDER" = "1" ]; then python3 -I deploy/fetch_tools.py --browser-render web/vendor/browser-render; fi
+# LaTeX in the browser: the proxy serves the files, the app only has to know their version.
+ARG BROWSER_TEX=1
+RUN if [ "$BROWSER_TEX" = "1" ]; then python3 -I deploy/fetch_tools.py --browser-tex-version web/vendor/browser-tex; fi
 RUN install -d -o 10001 -g 10001 /var/lib/dokwizard /var/lib/dokwizard-publish /var/lib/dokwizard-jobs \
       /var/lib/dokwizard-jobs/run \
       /var/lib/dokwizard-cache /run/dokwizard \

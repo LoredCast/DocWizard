@@ -27,7 +27,7 @@
   <button type="button" role="tab" id="mode-edit" aria-selected="true">{{ _("Edit") }}</button>
   <button type="button" role="tab" id="mode-preview" aria-selected="false">{{ _("Preview") }}</button>
 </div>
-<div class="split" id="split" data-project="{{ project }}" data-file="{{ file }}">
+<div class="split" id="split" data-project="{{ project }}" data-file="{{ file }}" data-tex="{{ '1' if browser_tex else '' }}">
   <section class="pane editor-pane" aria-label="{{ _('Editor') }}">
     <p class="follow-banner" id="notice" role="status" hidden></p>
     <div class="format-bar" id="format-bar" role="toolbar" aria-label="{{ _('Formatting') }}" hidden>

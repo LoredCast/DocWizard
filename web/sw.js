@@ -66,6 +66,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // The TeX tree (§6.4) has a cache of its own, which stays over releases (workers/tex.js).
+  if (url.pathname.startsWith(`${MANIFEST.static}/vendor/browser-tex/`) && !url.pathname.endsWith(".js")) return;
   if (url.pathname.startsWith(`${MANIFEST.static}/`)) {
     event.respondWith(asset(request));
   } else if (request.mode === "navigate") {

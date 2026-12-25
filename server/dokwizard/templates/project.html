@@ -97,7 +97,7 @@
   <form method="post" class="row new-doc">
     <input type="hidden" name="_csrf" value="{{ csrf }}">
     <input type="hidden" name="action" value="new-document">
-    <input name="path" placeholder="chapter.md" required aria-label="{{ _('File name') }}">
+    <input name="path" placeholder="{{ 'chapter.tex' if writes_latex else 'chapter.md' }}" required aria-label="{{ _('File name') }}">
     <button type="submit">{{ _("Create document") }}</button>
   </form>
   {% endif %}

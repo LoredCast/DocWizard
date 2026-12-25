@@ -1969,7 +1969,6 @@
  "List of figures": "Índice de figuras",
  "List of tables": "Índice de tablas",
  "Page break": "Salto de página",
- "Title, author and date are printed here": "Aquí se imprimen el título, el autor y la fecha",
  "Appendix starts here": "Aquí empieza el apéndice",
  "Normal text": "Texto normal",
  "Part": "Parte",
@@ -2309,7 +2308,6 @@
  "Edits this browser hadn't sent yet are back.": "Se recuperaron los cambios que este navegador aún no había enviado.",
  "unsent edits": "cambios sin enviar",
  "Someone changed the same passage as you while you were offline. Your version was saved as its own file:": "Alguien cambió el mismo pasaje mientras estabas sin conexión. Tu versión se guardó en un archivo aparte:",
- "LaTeX is built on the server, which can't read encrypted projects. You can edit here and build the project elsewhere from its .zip.": "LaTeX se compila en el servidor, que no puede leer proyectos cifrados. Puedes editar aquí y compilar el proyecto en otro lugar desde su .zip.",
  "Name of the version": "Nombre de la versión",
  "Replace the text with this version? The current one stays in the history.": "¿Reemplazar el texto por esta versión? La actual queda en el historial.",
  "Version saved": "Versión guardada",
@@ -2399,5 +2397,16 @@
  "Your role in this project doesn't allow this.": "Tu rol en este proyecto no lo permite.",
  "This file doesn't exist or you don't have access.": "Este archivo no existe o no tienes acceso.",
  "Encrypted projects are made in your browser. Reload the page and try again.": "Los proyectos cifrados se crean en tu navegador. Recarga la página e inténtalo de nuevo.",
- "This month's render time on the server is used up. PDFs made in your browser and exports without LaTeX still work.": "El tiempo de cálculo en el servidor de este mes se ha agotado. Los PDF creados en tu navegador y las exportaciones sin LaTeX siguen funcionando."
+ "This month's render time on the server is used up. PDFs made in your browser and exports without LaTeX still work.": "El tiempo de cálculo en el servidor de este mes se ha agotado. Los PDF creados en tu navegador y las exportaciones sin LaTeX siguen funcionando.",
+ "Write in": "Escribir en",
+ "Empty document": "Documento vacío",
+ "Installed templates": "Plantillas instaladas",
+ "Title, author and date": "Título, autor y fecha",
+ "Loading LaTeX into this browser…": "Cargando LaTeX en este navegador…",
+ "LaTeX took longer than {n} s in this browser and was stopped.": "LaTeX tardó más de {n} s en este navegador y se detuvo.",
+ "The LaTeX in this browser may lack it. Untick “In this browser” to build on the server.": "Puede que el LaTeX de este navegador no lo tenga. Desmarca «En este navegador» para compilar en el servidor.",
+ "No LaTeX file in this project has \\documentclass, so there's nothing to build.": "Ningún archivo LaTeX de este proyecto contiene \\documentclass, así que no hay nada que compilar.",
+ "This server has no LaTeX for the browser, and it can't read encrypted projects. You can edit here and build the project elsewhere from its .zip.": "Este servidor no tiene LaTeX para el navegador y no puede leer los proyectos cifrados. Puedes editar aquí y compilar el proyecto en otro sitio a partir de su .zip.",
+ "Unknown start.": "Ese comienzo no existe.",
+ "This project has no document to render.": "Este proyecto no tiene ningún documento que mostrar."
 }

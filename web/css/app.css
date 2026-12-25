@@ -501,6 +501,10 @@
 
   .form { display: flex; flex-direction: column; gap: 12px; max-width: 40rem; }
   .form label { display: flex; flex-direction: column; gap: 4px; }
+  .format-choice { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .format-choice legend { float: left; margin-right: 4px; }
+  #new-project form:has(input[value="latex"]:checked) .for-markdown,
+  #new-project form:not(:has(input[value="latex"]:checked)) .for-latex { display: none; }
   .form label.choice, label.choice { flex-direction: row; align-items: center; gap: 8px; display: inline-flex; }
   label.choice[hidden], label[hidden] { display: none; }
   .buttons { display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
@@ -972,7 +976,8 @@
   /* LaTeX as it reads (§6.3) */
   #editor .cm-latex-visual .cm-content { max-width: 46rem; }
   #editor .cm-latex-visual .cm-latex-cmd { opacity: .85; }
-  #editor .cm-latex-heading { padding-top: .5em; }
+  #editor .cm-latex-heading { padding-top: .6em; padding-bottom: .15em; }
+  #editor .cm-line.cm-latex-blank { line-height: .85; }
   #editor .cm-latex-heading .cm-latex-label { font-size: 11px; font-weight: 400; }
   #editor .cm-latex-underline { text-decoration: underline; }
   #editor .cm-latex-code { font-family: var(--mono); font-size: .9em; background: var(--hover); border-radius: 3px; }
@@ -982,43 +987,47 @@
   #editor .cm-latex-sans { font-family: var(--font); }
   #editor .cm-latex-mark { background: color-mix(in srgb, var(--warn, #d9a400) 30%, transparent); }
   #editor .cm-latex-click { cursor: pointer; }
-  #editor .cm-latex-label { color: var(--muted); font: 11px var(--mono); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin: 0 4px; white-space: nowrap; }
+  #editor .cm-latex-label { color: var(--muted); font: 11px var(--mono); margin: 0 4px 0 0; white-space: nowrap; }
   #editor .cm-latex-setting { color: var(--muted); font: 11px var(--mono); padding: 0 2px; }
   #editor .cm-latex-tag { color: var(--muted); font: 12px var(--font); }
   #editor .cm-latex-file { color: var(--muted); font: 12px var(--mono); border: 1px dashed var(--edge); border-radius: var(--radius); padding: 2px 8px; }
-  #editor .cm-latex-include { display: inline-block; font-size: .95em; border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 10px; }
-  #editor .cm-latex-block { display: inline-block; color: var(--muted); font: 13px var(--font); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 10px; }
+  #editor .cm-latex-include { display: inline-block; padding: 2px 0; }
+  #editor .cm-latex-block { display: inline-block; color: var(--muted); font: 13px var(--font); }
   #editor .cm-latex-page { border-width: 1px 0 0; border-style: dashed; border-radius: 0; width: 100%; text-align: center; padding: 0; line-height: 1.2; font-size: 11px; }
-  #editor .cm-latex-bullet { display: inline-block; min-width: 1.4em; color: var(--muted); }
-  #editor .cm-latex-bullet.numbered { min-width: 1.8em; }
-  #editor .cm-line.cm-latex-li-1 { padding-left: 2em; }
-  #editor .cm-line.cm-latex-li-2 { padding-left: 3.8em; }
-  #editor .cm-line.cm-latex-li-3 { padding-left: 5.6em; }
-  #editor .cm-line.cm-latex-li-4 { padding-left: 7.4em; }
-  #editor .cm-line.cm-latex-thin { line-height: .5; font-size: .6em; }
+  /* The text of an item starts at the indent; its bullet or number hangs before it. */
+  #editor .cm-line.cm-latex-item { text-indent: -1.7em; }
+  #editor .cm-line.cm-latex-li > * { text-indent: 0; }
+  #editor .cm-latex-bullet { display: inline-block; min-width: 1.7em; color: var(--muted); }
+  #editor .cm-line.cm-latex-li-1 { padding-left: 2.5em; }
+  #editor .cm-line.cm-latex-li-2 { padding-left: 4.2em; }
+  #editor .cm-line.cm-latex-li-3 { padding-left: 5.9em; }
+  #editor .cm-line.cm-latex-li-4 { padding-left: 7.6em; }
+  #editor .cm-line.cm-latex-thin { line-height: .5; font-size: .4em; }
+  #editor .cm-latex-thin .cm-latex-tag { font-size: inherit; line-height: inherit; }
   #editor .cm-line.cm-latex-envline { line-height: 1.3; }
+  #editor .cm-latex-named .cm-latex-tag { color: var(--fg); font-size: 14px; font-weight: 600; }
   #editor .cm-line.cm-latex-quote { padding-left: 1.6em; padding-right: 1.6em; border-left: 3px solid var(--line); }
   #editor .cm-line.cm-latex-theorem { padding-left: 1em; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); }
   #editor .cm-line.cm-latex-abstract { padding-left: 2em; padding-right: 2em; font-size: .95em; }
   #editor .cm-line.cm-latex-center { text-align: center; }
   #editor .cm-line.cm-latex-right { text-align: right; }
-  #editor .cm-latex-equation { position: relative; padding: 6px 3em; text-align: center; overflow-x: auto; cursor: text; border-radius: var(--radius); }
+  #editor .cm-latex-equation { position: relative; padding: 8px 3em; text-align: center; overflow-x: auto; cursor: text; border-radius: var(--radius); }
   #editor .cm-latex-equation:hover { background: var(--hover); }
   #editor .cm-latex-equation math { font-size: 1.1em; }
-  #editor .cm-latex-eqno { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  #editor .cm-latex-eqno { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); color: var(--muted); }
   /* The editor measures blocks without their margins, so the frame around each is drawn inside it. */
   #editor .cm-latex-setup, #editor .cm-latex-table, #editor .cm-figure.cm-latex-figure { position: relative; margin: 0; border: 0; }
-  #editor .cm-latex-setup::before, #editor .cm-latex-table::before, #editor .cm-latex-figure::before { content: ""; position: absolute; inset: 5px 0; border: 1px solid var(--line); border-radius: var(--radius); pointer-events: none; }
-  #editor .cm-latex-setup { padding: 22px 16px 14px; font-family: var(--font); text-align: center; }
+  #editor .cm-latex-table::before, #editor .cm-latex-figure::before { content: ""; position: absolute; inset: 5px 0; border: 1px solid var(--line); border-radius: var(--radius); pointer-events: none; }
+  #editor .cm-latex-setup { padding: 0 6px 10px; text-align: center; }
   #editor .cm-figure.cm-latex-figure { padding: 14px 8px; }
   #editor .cm-latex-figure .cm-figure-more { top: 10px; }
-  #editor .cm-latex-setup input { width: 100%; min-height: 0; border: 1px solid transparent; background: transparent; color: var(--fg); font: inherit; text-align: center; padding: 3px 6px; }
-  #editor .cm-latex-setup input:hover:not(:disabled) { border-color: var(--line); }
-  #editor .cm-latex-setup input:focus { border-color: var(--accent); outline: none; }
-  #editor .cm-latex-setup input.cm-latex-title { font-size: 1.5em; font-weight: 600; }
-  #editor .cm-latex-setup-row { display: flex; gap: 8px; }
-  #editor .cm-latex-setup-foot { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
-  #editor .cm-latex-setup-foot button { min-height: 0; padding: 0; font-size: 12px; }
+  #editor .cm-latex-setup textarea { display: block; width: 100%; min-height: 0; resize: none; overflow: hidden; border: 1px solid transparent; background: transparent; color: var(--fg); font: inherit; line-height: 1.35; text-align: center; padding: 3px 6px; }
+  #editor .cm-latex-setup textarea:hover:not(:disabled) { border-color: var(--line); }
+  #editor .cm-latex-setup textarea:focus { border-color: var(--accent); outline: none; }
+  #editor .cm-latex-setup .cm-latex-dressed { font-size: 1em; line-height: 1.35; padding: 4px 7px; }
+  #editor .cm-latex-setup-part:has(.cm-latex-title) { font-size: 1.75em; font-weight: 600; }
+  #editor .cm-latex-setup-head { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-bottom: 20px; font: 12px var(--font); }
+  #editor .cm-latex-setup-head button { min-height: 0; padding: 0; font-size: 12px; }
   #editor .cm-tooltip.cm-latex-setup-close { border: 0; background: none; }
   #editor .cm-latex-pictures { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
   #editor .cm-latex-pictures .cm-figure-img { flex: 1 1 8rem; }

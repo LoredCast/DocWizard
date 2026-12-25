@@ -41,19 +41,28 @@ if (box) {
   // Shown only now, when checking it is sure to do something.
   box.closest("label").hidden = false;
   const starter = form.elements.starter.closest("label");
-  box.addEventListener("change", () => { starter.hidden = box.checked; });
+  // Installed templates come with files only the server can put together.
+  const templates = form.querySelector('select[name="start"] optgroup');
+  box.addEventListener("change", () => {
+    starter.hidden = box.checked;
+    if (!templates) return;
+    templates.disabled = box.checked;
+    if (box.checked && form.elements.start.value.startsWith("layout:")) form.elements.start.value = "article";
+  });
   form.addEventListener("submit", async (event) => {
     if (!box.checked) return;
     event.preventDefault();
     const name = form.elements.name.value.trim();
     const layout = form.elements.layout.value;
+    const start = form.elements.format.value === "latex" ? form.elements.start.value : null;
     if (!name) return;
     form.closest("dialog").close();
     try {
       if (!await requireUnlocked()) return;
       const lang = document.documentElement.lang;
-      const { id, files } = await createProject({ name, layout }, [{ path: "main.md", text: `---\ntitle: ${JSON.stringify(name)}\nlang: ${lang}\n---\n\n` }]);
-      location.href = `/e/${id}/${files[0].id}`;
+      const first = start ? (await api("GET", `/api/latex-starts/${start}`)).files : [{ path: "main.md", text: `---\ntitle: ${JSON.stringify(name)}\nlang: ${lang}\n---\n\n` }];
+      const { id, files } = await createProject({ name, layout }, first);
+      location.href = `/e/${id}/${(files.find((f) => f.path === "main.tex") ?? files[0]).id}`;
     } catch (err) { toast(err.message, { error: true }); }
   });
 }

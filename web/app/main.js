@@ -42,6 +42,15 @@ for (const form of $$("form[data-upload]")) {
   });
 }
 
+// "New project": the choice between Markdown and LaTeX, as last time.
+const formats = $$('#new-project input[name="format"]');
+for (const radio of formats) {
+  let last = null;
+  try { last = localStorage.getItem("dw.newProjectFormat"); } catch { /* no storage */ }
+  if (radio.value === last) radio.checked = true;
+  radio.addEventListener("change", () => { try { localStorage.setItem("dw.newProjectFormat", radio.value); } catch { /* no storage */ } });
+}
+
 // "Import Word" on the home page: the Word file becomes a project of its own with one document,
 // which opens right away; there is no project to set up first (§8.11).
 const wordInput = $("#import-word");

@@ -29,6 +29,17 @@ log = logging.getLogger("dokwizard")
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
 
+def static_files(root: Path) -> list[Path]:
+    """The files below web/ without the 25,000 of the TeX tree (§6.4), which its VERSION stands for."""
+    out = []
+    for folder, dirs, names in os.walk(root):
+        if folder.endswith(os.path.join("vendor", "browser-tex")):
+            dirs[:] = []
+            names = [n for n in names if n == "VERSION"]
+        out += [Path(folder, n) for n in names]
+    return sorted(out)
+
+
 def static_version(cfg) -> str:
     """The path segment that versions static files, which are cached as immutable.
 
@@ -44,7 +55,7 @@ def static_version(cfg) -> str:
 
     digest = hashlib.blake2b(digest_size=6)
     root = WEB_DIR.resolve()
-    for path in sorted(root.rglob("*")):
+    for path in static_files(root):
         if path.is_file():
             digest.update(path.relative_to(root).as_posix().encode() + b"\0")
             digest.update(path.read_bytes())

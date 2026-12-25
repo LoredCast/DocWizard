@@ -14,9 +14,9 @@ DokWizard is a self-hosted writing app for papers, theses, and other long-form d
 - **Collaborate and review.** Edit together live, leave comments, and accept or reject suggested changes. Share a formatted review link with people who don’t use Markdown, or import Word documents with their comments and tracked changes.
 - **Manage references.** Use Zotero, BibTeX, CSL-JSON, or RIS with citation autocomplete, DOI/ISBN/arXiv lookup, and cross-references for figures, tables, and equations.
 - **Choose a layout.** Start with a thesis, journal article, manuscript, or screenplay template. Customize fonts, margins, and title pages at `/layouts` with a live PDF preview.
-- **LaTeX without the hurdles.** `.tex` files open in a visual editor: headings, equations, figures and tables as they read, with completion, templates and errors in plain words. The code is one click away.
+- **LaTeX without the hurdles.** `.tex` files open in a visual editor: headings, equations, figures and tables as they read, with completion, templates and errors in plain words. The code is one click away. A project can be LaTeX from the first file; it exports to PDF, previews and publishes as a web page, and builds on the server or in the browser.
 - **Export and publish.** Preview in HTML or PDF, export to PDF (Typst or LaTeX), DOCX, ODT, EPUB, or HTML, or publish as a static site.
-- **Encrypt projects.** End-to-end encryption for single projects: names, texts and files are encrypted in the browser with AES-256-GCM, and the server has no key. LaTeX builds, search and comments aren’t available in them. [How it works and where it ends](ARCHITECTURE.md#151-encrypted-projects)
+- **Encrypt projects.** End-to-end encryption for single projects: names, texts and files are encrypted in the browser with AES-256-GCM, and the server has no key. PDFs, LaTeX included, are built in the browser. Search, comments and publishing aren’t available in them. [How it works and where it ends](ARCHITECTURE.md#151-encrypted-projects)
 - **Sync and control access.** Sync projects with WebDAV, Git, or a server folder. Use local accounts with two-factor authentication or sign in through OpenID Connect.
 
 ## Quick start

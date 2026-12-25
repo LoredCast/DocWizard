@@ -92,7 +92,8 @@ function render(project) {
     }
   };
   const picker = el("input", { type: "file", multiple: true, class: "visually-hidden", onchange: () => act(() => upload(picker.files)) });
-  const newName = el("input", { name: "path", placeholder: "chapter.md", required: true, "aria-label": t("File name") });
+  const latex = project.files.some((f) => /\.tex$/i.test(f.path)) && !project.files.some((f) => /\.(md|markdown)$/i.test(f.path));
+  const newName = el("input", { name: "path", placeholder: latex ? "chapter.tex" : "chapter.md", required: true, "aria-label": t("File name") });
 
   const files = el("section", { class: "files-card" },
     mayEdit ? el("div", { class: "upload-form" }, el("label", { class: "button primary" }, t("Upload files"), picker), status) : null,
@@ -104,7 +105,7 @@ function render(project) {
       e.preventDefault();
       try {
         let path = cleanPath(newName.value);
-        if (path && !/\.[^/]+$/.test(path)) path += ".md";
+        if (path && !/\.[^/]+$/.test(path)) path += latex ? ".tex" : ".md";
         if (!path || !isText(path)) throw new Error(t("This name can't be used for a document."));
         if (taken.has(path)) throw new Error(t("There is a file with this name already."));
         location.href = `/e/${id}/${await addFile(keys, { path, text: "" })}`;

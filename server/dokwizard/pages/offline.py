@@ -17,11 +17,11 @@ SHELLS = ("/_shell/home", "/_shell/editor")
 
 
 def static_assets(app) -> list[str]:
-    from ..asgi import WEB_DIR
+    from ..asgi import WEB_DIR, static_files
 
     root = WEB_DIR.resolve()
     out = []
-    for path in sorted(root.rglob("*")):
+    for path in static_files(root):
         rel = path.relative_to(root)
         if not path.is_file() or rel.as_posix() == "sw.js" or any(p.startswith(".") for p in rel.parts):
             continue
@@ -29,7 +29,7 @@ def static_assets(app) -> list[str]:
             continue
         # Harper's 20 MB of WebAssembly is cached when the grammar checker first loads it, not
         # with every release (§6.8); the same goes for the browser renderer's pandoc and Typst (§6.4).
-        if rel.parts[:2] in (("vendor", "harper"), ("vendor", "browser-render")):
+        if rel.parts[:2] in (("vendor", "harper"), ("vendor", "browser-render"), ("vendor", "browser-tex")):
             continue
         out.append(f"{app.static_prefix}/{rel.as_posix()}")
     return out

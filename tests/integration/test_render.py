@@ -290,8 +290,13 @@ async def test_latex_projects(rapp, rclient):
     assert res.status == "ok", res.diagnostics
     pdf = rapp.renderer.renders_dir / res.key / res.output
     assert pdf.read_bytes().startswith(b"%PDF")
+    # The same project as a web page. Word files are made from Markdown only.
+    res = await rapp.renderer.render(project, "html", doc_path="chapters/intro.tex")
+    assert res.status == "ok", res.diagnostics
+    page = (rapp.renderer.renders_dir / res.key / res.output).read_text()
+    assert "Hello from" in page and "An introduction." in page
     with pytest.raises(Exception):
-        await rapp.renderer.render(project, "html", doc_path="main.tex")
+        await rapp.renderer.render(project, "docx", doc_path="main.tex")
 
     # Errors come back with their line.
     doc = await rapp.db.fetchone("SELECT id FROM documents WHERE project_id = ? AND path = 'chapters/intro.tex'",
