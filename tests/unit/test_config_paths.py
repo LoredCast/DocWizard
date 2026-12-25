@@ -7,14 +7,14 @@ import sys
 import time
 from pathlib import Path
 
-from docwizard import config
+from dokwizard import config
 
-WORKER = Path(__file__).parents[2] / "worker" / "docwizard_worker.py"
+WORKER = Path(__file__).parents[2] / "worker" / "dokwizard_worker.py"
 
 
 def test_data_folders_are_absolute(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    cfg = config.load(env={"DOCWIZARD_SERVER_CACHE_DIR": "somewhere/cache"})
+    cfg = config.load(env={"DOKWIZARD_SERVER_CACHE_DIR": "somewhere/cache"})
     assert cfg.data_dir == tmp_path / "data/app" and cfg.jobs_dir == tmp_path / "data/jobs"
     assert cfg.cache_dir == tmp_path / "somewhere/cache"
 

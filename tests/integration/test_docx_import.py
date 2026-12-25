@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from docwizard.projects import docx_import
+from dokwizard.projects import docx_import
 from tests.integration.test_collab import new_project
 from tests.integration.test_render import _pandoc_ok, rapp, rclient, wait_job  # noqa: F401
 

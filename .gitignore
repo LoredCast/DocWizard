@@ -6,6 +6,7 @@ __pycache__/
 .hypothesis/
 node_modules/
 /data/
+/dokwizard.toml
 /docwizard.toml
 /secrets/
 *.whl

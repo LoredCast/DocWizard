@@ -4,8 +4,8 @@ import asyncio
 import random
 import sqlite3
 
-from docwizard.collab.changeset import ChangeSet, u16len
-from docwizard.projects import service as svc
+from dokwizard.collab.changeset import ChangeSet, u16len
+from dokwizard.projects import service as svc
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 
 

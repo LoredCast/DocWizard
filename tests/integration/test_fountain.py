@@ -1,6 +1,6 @@
 """Fountain screenplays: import on upload, export from the script layouts (§9.3)."""
 
-from docwizard.projects import fountain
+from dokwizard.projects import fountain
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_languages import needs_pandoc, pandoc
 from tests.integration.test_render import wait_job

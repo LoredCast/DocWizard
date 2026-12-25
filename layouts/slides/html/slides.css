@@ -1,4 +1,4 @@
-/* DocWizard slides: a scroll-snapping deck without scripts. Each slide fills the window and
+/* DokWizard slides: a scroll-snapping deck without scripts. Each slide fills the window and
    keeps its shape (16:9 or 4:3); text sizes follow the slide's width (container query units),
    so a slide looks the same in the editor's preview, a browser window and on a projector.
    Page Down, Space and the arrow keys move a slide at a time. Printing gives one slide a page. */

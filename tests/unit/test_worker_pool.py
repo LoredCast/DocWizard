@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from docwizard.render.worker_client import WorkerClient, WorkerPool, WorkerUnavailable
+from dokwizard.render.worker_client import WorkerClient, WorkerPool, WorkerUnavailable
 
 
 def pool(tmp_path: Path, n: int) -> WorkerPool:
@@ -39,9 +39,9 @@ async def test_unreachable_worker_is_left_out(tmp_path):
 
 
 def test_from_config(tmp_path):
-    from docwizard import config
-    cfg = config.load(env={"DOCWIZARD_SERVER_JOBS_DIR": str(tmp_path / "jobs"),
-                           "DOCWIZARD_RENDER_EXTRA_WORKERS": f"{tmp_path / 'jobs2'},{tmp_path / 'jobs3'}"})
+    from dokwizard import config
+    cfg = config.load(env={"DOKWIZARD_SERVER_JOBS_DIR": str(tmp_path / "jobs"),
+                           "DOKWIZARD_RENDER_EXTRA_WORKERS": f"{tmp_path / 'jobs2'},{tmp_path / 'jobs3'}"})
     p = WorkerPool.from_config(cfg)
     assert len(p) == 3
     assert p.members[0].socket_path == tmp_path / "jobs" / "worker.sock"

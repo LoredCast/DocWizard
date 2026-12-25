@@ -7,7 +7,7 @@ from tests.integration.test_collab import connect, insert_at_end, new_project, o
 
 
 async def test_backup_during_edits_and_restore(client, app, cfg, tmp_path):
-    from docwizard.projects import backup
+    from dokwizard.projects import backup
 
     pid = await new_project(client)
     await client.request("PUT", f"/api/projects/{pid}/assets/fig/map.png", body=b"\x89PNG fake image")

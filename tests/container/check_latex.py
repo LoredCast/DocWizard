@@ -2,7 +2,7 @@
 
     docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --cap-add CHOWN --cap-add FOWNER \\
       --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true \\
-      -v "$PWD/tests/container:/check:ro" docwizard-worker python3 -I /check/check_latex.py
+      -v "$PWD/tests/container:/check:ro" dokwizard-worker python3 -I /check/check_latex.py
 
 The other tests run the worker as one ordinary user on whatever TeX the machine has, so they can't see what
 only goes wrong here: files the supervisor may not read, and what openin_any keeps TeX from opening."""
@@ -14,8 +14,8 @@ import sys
 import uuid
 from pathlib import Path
 
-sys.path.insert(0, "/opt/docwizard")
-import docwizard_worker  # noqa: E402
+sys.path.insert(0, "/opt/dokwizard")
+import dokwizard_worker  # noqa: E402
 
 FLAGS = ["-f", "-interaction=nonstopmode", "-file-line-error", "-no-shell-escape", "-synctex=1", "-jobname=document",
          "-outdir={job}/out", "-auxdir={job}/tmp/latex", "main.tex"]
@@ -29,7 +29,7 @@ def article(preamble: str, body: str) -> str:
 # A document that stops with an error of its own if TeX or Lua can open a file outside the job.
 SPY = article("", r"""\newread\probe
 \def\try#1{\openin\probe=#1 \ifeof\probe\else\GenericError{}{READ OUTSIDE THE JOB: #1}{}{}\fi\closein\probe}
-\try{/etc/passwd}\try{/etc/hostname}\try{../../../../etc/passwd}\try{/opt/docwizard/docwizard_worker.py}
+\try{/etc/passwd}\try{/etc/hostname}\try{../../../../etc/passwd}\try{/opt/dokwizard/dokwizard_worker.py}
 \ifdefined\directlua\directlua{for _, p in ipairs{"/etc/passwd", "/etc/hostname"} do
   if io.open(p) then tex.error("READ OUTSIDE THE JOB: " .. p) end end}\fi
 Nothing found.""")
@@ -88,7 +88,7 @@ async def main() -> int:
     jobs = Path("/tmp/check/jobs")
     (jobs / "run").mkdir(parents=True)
     os.chmod("/tmp/check", 0o755)
-    worker = docwizard_worker.Worker(Path("/tmp/check/sock"), jobs, Path("/var/lib/docwizard-cache"), 2, 61000)
+    worker = dokwizard_worker.Worker(Path("/tmp/check/sock"), jobs, Path("/var/lib/dokwizard-cache"), 2, 61000)
     problems = dict(zip(CASES, await asyncio.gather(*(build(worker, name) for name in CASES)), strict=True))
     for name, problem in problems.items():
         print("FAIL" if problem else "ok  ", name, problem or "")

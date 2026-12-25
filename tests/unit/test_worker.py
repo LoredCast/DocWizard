@@ -6,11 +6,11 @@ import socket
 
 import pytest
 
-import docwizard_worker
+import dokwizard_worker
 
 
 async def test_crashed_job_still_gets_a_reply(tmp_path, monkeypatch):
-    worker = docwizard_worker.Worker(tmp_path / "sock", tmp_path / "jobs", tmp_path / "cache", 1, 61000)
+    worker = dokwizard_worker.Worker(tmp_path / "sock", tmp_path / "jobs", tmp_path / "cache", 1, 61000)
 
     async def boom(job_id):
         raise RuntimeError("preexec failed")
@@ -32,7 +32,7 @@ def _limits_seen_by_child(tmp_path, limits):
     import subprocess
     import sys
 
-    preexec = docwizard_worker._make_preexec(None, None, limits, tmp_path)
+    preexec = dokwizard_worker._make_preexec(None, None, limits, tmp_path)
     code = "import resource; print(resource.getrlimit(resource.RLIMIT_DATA)[0], resource.getrlimit(resource.RLIMIT_AS)[0])"
     out = subprocess.run([sys.executable, "-c", code], preexec_fn=preexec, capture_output=True, text=True, check=True)
     return [int(v) for v in out.stdout.split()]
@@ -51,7 +51,7 @@ def test_jobs_over_the_memory_limit_fail(tmp_path):
     import subprocess
     import sys
 
-    preexec = docwizard_worker._make_preexec(None, None, {"memory_mb": 64}, tmp_path)
+    preexec = dokwizard_worker._make_preexec(None, None, {"memory_mb": 64}, tmp_path)
     r = subprocess.run([sys.executable, "-c", "x = bytearray(200 * 1024 * 1024)"], preexec_fn=preexec,
                        capture_output=True, text=True)
     assert r.returncode != 0 and "MemoryError" in r.stderr
@@ -61,23 +61,23 @@ def test_lua_env_avoids_default_cwd_search(tmp_path, monkeypatch):
     # Empty or doubled semicolons in LUA_*PATH make Lua fall back to its compiled-in default,
     # which includes './?.lua' and './?.so' (§9.3).
     for job_path in ("", "/approved/?.lua", "/approved/_builtin/?.lua;/approved/filters/?.lua"):
-        lua_path, lua_cpath = docwizard_worker._lua_env(job_path)
+        lua_path, lua_cpath = dokwizard_worker._lua_env(job_path)
         for val in (lua_path, lua_cpath):
             assert "./" not in val
             assert not val.startswith(";") and not val.endswith(";") and ";;" not in val
 
-    monkeypatch.setattr(docwizard_worker, "_SYS_LUA_CPATHS", ((str(tmp_path / "missing.so"), "/nope/?.so"),))
-    assert docwizard_worker._lua_env("/approved/?.lua") == ("/approved/?.lua", "")
-    assert docwizard_worker._lua_env("") == ("", "")
+    monkeypatch.setattr(dokwizard_worker, "_SYS_LUA_CPATHS", ((str(tmp_path / "missing.so"), "/nope/?.so"),))
+    assert dokwizard_worker._lua_env("/approved/?.lua") == ("/approved/?.lua", "")
+    assert dokwizard_worker._lua_env("") == ("", "")
 
     lpeg = tmp_path / "lpeg.so"
     re_lua = tmp_path / "re.lua"
     lpeg.write_bytes(b"")
     re_lua.write_text("")
-    monkeypatch.setattr(docwizard_worker, "_SYS_LUA_CPATHS", ((str(lpeg), f"{tmp_path}/?.so"),))
-    monkeypatch.setattr(docwizard_worker, "_SYS_LUA_RE", str(re_lua))
-    assert docwizard_worker._lua_env("") == ("/usr/share/lua/5.4/?.lua", f"{tmp_path}/?.so")
-    assert docwizard_worker._lua_env("/approved/?.lua") == (
+    monkeypatch.setattr(dokwizard_worker, "_SYS_LUA_CPATHS", ((str(lpeg), f"{tmp_path}/?.so"),))
+    monkeypatch.setattr(dokwizard_worker, "_SYS_LUA_RE", str(re_lua))
+    assert dokwizard_worker._lua_env("") == ("/usr/share/lua/5.4/?.lua", f"{tmp_path}/?.so")
+    assert dokwizard_worker._lua_env("/approved/?.lua") == (
         "/approved/?.lua;/usr/share/lua/5.4/?.lua",
         f"{tmp_path}/?.so",
     )
@@ -103,7 +103,7 @@ def _job(tmp_path, steps):
     import uuid
 
     (tmp_path / "jobs" / "run").mkdir(parents=True, exist_ok=True)
-    worker = docwizard_worker.Worker(tmp_path / "sock", tmp_path / "jobs", tmp_path / "cache", 1, 61000)
+    worker = dokwizard_worker.Worker(tmp_path / "sock", tmp_path / "jobs", tmp_path / "cache", 1, 61000)
     job_id = "j_" + uuid.uuid4().hex
     job_dir = tmp_path / "jobs" / "run" / job_id
     (job_dir / "src").mkdir(parents=True)
@@ -119,8 +119,8 @@ def _fake_tool(tmp_path, monkeypatch, name, code):
     script.parent.mkdir(exist_ok=True)
     script.write_text(f"#!{sys.executable}\n{code}")
     script.chmod(0o755)
-    real = docwizard_worker.shutil.which
-    monkeypatch.setattr(docwizard_worker.shutil, "which", lambda tool: str(script) if tool == name else real(tool))
+    real = dokwizard_worker.shutil.which
+    monkeypatch.setattr(dokwizard_worker.shutil, "which", lambda tool: str(script) if tool == name else real(tool))
 
 
 async def test_tex_gets_a_paranoid_texmf_cnf_and_no_links_out(shared, monkeypatch):
@@ -183,7 +183,7 @@ def test_orphaned_job_directories_are_removed_at_startup(shared):
 
 async def test_a_job_is_stopped_when_it_writes_too_much(shared, monkeypatch):
     """The limit is for the whole job: many files, each below the limit for one."""
-    monkeypatch.setattr(docwizard_worker, "DISK_INTERVAL", 0.2)
+    monkeypatch.setattr(dokwizard_worker, "DISK_INTERVAL", 0.2)
     _fake_tool(shared, monkeypatch, "pandoc", (
         "import os, time\n"
         "os.makedirs('deep/er')\n"
@@ -207,7 +207,7 @@ async def test_deleted_files_and_tmp_count(shared, monkeypatch):
 
     if os.geteuid() != 0:
         pytest.skip("needs root: jobs have users of their own only then")
-    monkeypatch.setattr(docwizard_worker, "DISK_INTERVAL", 0.2)
+    monkeypatch.setattr(dokwizard_worker, "DISK_INTERVAL", 0.2)
     _fake_tool(shared, monkeypatch, "pandoc", (
         "import os, tempfile, time\n"
         "gone = open('gone', 'wb')\n"
@@ -226,7 +226,7 @@ async def test_deleted_files_and_tmp_count(shared, monkeypatch):
 
 
 async def test_only_the_end_of_a_tools_output_is_kept(shared, monkeypatch):
-    monkeypatch.setattr(docwizard_worker, "MAX_OUTPUT", 100_000)
+    monkeypatch.setattr(dokwizard_worker, "MAX_OUTPUT", 100_000)
     _fake_tool(shared, monkeypatch, "latexmk", (
         "import sys\n"
         "for i in range(20000):\n"
@@ -234,13 +234,13 @@ async def test_only_the_end_of_a_tools_output_is_kept(shared, monkeypatch):
         "print('! ' + 'Undefined control sequence. ' * 500)\n"
         "sys.exit(1)\n"))
     seen = []
-    parse = docwizard_worker.parse_diagnostics
-    monkeypatch.setattr(docwizard_worker, "parse_diagnostics", lambda tool, text: seen.append(text) or parse(tool, text))
+    parse = dokwizard_worker.parse_diagnostics
+    monkeypatch.setattr(dokwizard_worker, "parse_diagnostics", lambda tool, text: seen.append(text) or parse(tool, text))
     worker, job_id, _ = _job(shared, [{"tool": "latexmk", "args": []}])
     reply = await worker.run_job(job_id)
     assert reply["status"] == "error" and len(seen[0]) <= 100_001
     message = reply["diagnostics"][0]["message"]
-    assert message.startswith("Undefined control sequence.") and len(message) == docwizard_worker.MAX_MESSAGE
+    assert message.startswith("Undefined control sequence.") and len(message) == dokwizard_worker.MAX_MESSAGE
 
 
 # -- LaTeX documents with mistakes in them (§9.2) -------------------------------
@@ -257,7 +257,7 @@ LaTeX Warning: Reference `fig:x' on page 1 undefined on input line 7.
 
 
 def test_tex_errors_come_from_the_last_run_with_their_place():
-    error, warning = docwizard_worker.parse_diagnostics("latexmk", TEX_LOG)
+    error, warning = dokwizard_worker.parse_diagnostics("latexmk", TEX_LOG)
     assert (error["severity"], error["line"], error["file"]) == ("error", 3, "main.tex")
     assert error["context"] == "Hello \\nonsense"
     assert (warning["severity"], warning["line"]) == ("warning", 7)

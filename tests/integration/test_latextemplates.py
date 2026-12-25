@@ -10,9 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from docwizard.auth import passwords, users
-from docwizard.render import jobs, latextemplates
-from docwizard.render.layouts import _ID as LAYOUT_ID_RE
+from dokwizard.auth import passwords, users
+from dokwizard.render import jobs, latextemplates
+from dokwizard.render.layouts import _ID as LAYOUT_ID_RE
 from tests.asgi_client import Client
 
 
@@ -314,7 +314,7 @@ async def test_install_validation_and_long_slug_id(app, client, fake_site):
     assert (await client.post("/api/layouts/catalog/install", json={"slug": "no-tex-archive"})).status == 400
     assert not app.layouts.exists("lt-no-tex-archive")
 
-    # Very long slugs still map to valid DocWizard layout IDs (<= 63 chars).
+    # Very long slugs still map to valid DokWizard layout IDs (<= 63 chars).
     long_slug = "a" * 90 + "-template"
     lid = latextemplates.layout_id_for(long_slug)
     assert len(lid) <= 63 and LAYOUT_ID_RE.match(lid)

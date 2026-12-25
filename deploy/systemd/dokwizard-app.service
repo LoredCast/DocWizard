@@ -1,0 +1,34 @@
+# DokWizard app server (ARCHITECTURE.md §18.2).
+# Expects a checkout in /opt/dokwizard with a virtualenv in /opt/dokwizard/.venv
+# and the config in /etc/dokwizard/dokwizard.toml.
+[Unit]
+Description=DokWizard app
+After=network.target dokwizard-worker.service
+Wants=dokwizard-worker.service
+
+[Service]
+Type=simple
+User=dokwizard-app
+Group=dokwizard-app
+WorkingDirectory=/opt/dokwizard
+Environment=PYTHONPATH=/opt/dokwizard/server
+Environment=DOKWIZARD_CONFIG=/etc/dokwizard/dokwizard.toml
+ExecStart=/opt/dokwizard/.venv/bin/python -m dokwizard serve
+Restart=on-failure
+RuntimeDirectory=dokwizard
+RuntimeDirectoryMode=0755
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/dokwizard /var/lib/dokwizard-publish /var/lib/dokwizard-jobs /var/lib/dokwizard-cache
+
+[Install]
+WantedBy=multi-user.target

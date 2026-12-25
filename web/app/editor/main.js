@@ -71,7 +71,7 @@ if (!snap) {
   }
   snap = { ...offlineRecord.meta, text: offlineRecord.baseText, version: offlineRecord.syncedVersion,
            clientID: offlineRecord.clientID };
-  document.title = `${snap.doc.path} – ${snap.project.name} – DocWizard`;
+  document.title = `${snap.doc.path} – ${snap.project.name} – DokWizard`;
   $("#crumb-project").textContent = snap.project.name;
   $("#crumb-project").href = `/p/${snap.project.id}`;
   $("#crumb-doc .crumb-name").textContent = snap.doc.path;

@@ -1,4 +1,4 @@
-"""What a service around DocWizard sets per account (§13.8), and render time and priority (§9.2)."""
+"""What a service around DokWizard sets per account (§13.8), and render time and priority (§9.2)."""
 
 import asyncio
 import base64
@@ -10,9 +10,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from docwizard.auth import users
-from docwizard.http.request import HTTPError
-from docwizard.render.scheduler import Slots
+from dokwizard.auth import users
+from dokwizard.http.request import HTTPError
+from dokwizard.render.scheduler import Slots
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project
 from tests.integration.test_render_fairness import fake_runs
@@ -110,7 +110,7 @@ async def test_ticket(app, client, hosted):
     target = urlsplit(r.header("location"))
     assert r.status == 303 and target.netloc == "pay.example.org" and r.header("referrer-policy") == "no-referrer"
     body, mac = parse_qs(target.query)["ticket"][0].split(".")
-    want = hmac.new(KEY.encode(), b"docwizard-ticket:" + body.encode(), hashlib.sha256).digest()
+    want = hmac.new(KEY.encode(), b"dokwizard-ticket:" + body.encode(), hashlib.sha256).digest()
     assert base64.urlsafe_b64decode(mac + "=") == want
     claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
     assert claims["id"] == await me(app) and 0 < claims["exp"] - time.time() <= 61 and len(claims["nonce"]) > 16

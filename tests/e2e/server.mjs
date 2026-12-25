@@ -1,4 +1,4 @@
-// Starts a throwaway DocWizard server for the browser tests: its own data folders, open
+// Starts a throwaway DokWizard server for the browser tests: its own data folders, open
 // registration, the render worker as a child process. Python, pandoc and Typst must be installed.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, chmodSync } from "node:fs";
@@ -28,24 +28,24 @@ export async function startServer(env = {}) {
   // The app on localhost, previews and published sites on 127.0.0.1: two origins, as in production.
   const base = `http://localhost:${port}`;
   const config = {
-    DOCWIZARD_CONFIG: path.join(dir, "none.toml"),
-    DOCWIZARD_SERVER_HOST: "127.0.0.1",
-    DOCWIZARD_SERVER_PORT: String(port),
-    DOCWIZARD_SERVER_PUBLIC_URL: base,
-    DOCWIZARD_SERVER_PUBLISH_URL: `http://127.0.0.1:${port}`,
-    DOCWIZARD_SERVER_PREVIEW_URL: `http://127.0.0.1:${port}/_preview`,
-    DOCWIZARD_SERVER_DATA_DIR: path.join(dir, "app"),
-    DOCWIZARD_SERVER_PUBLISH_DIR: path.join(dir, "publish"),
-    DOCWIZARD_SERVER_JOBS_DIR: path.join(dir, "jobs"),
-    DOCWIZARD_SERVER_CACHE_DIR: path.join(dir, "cache"),
-    DOCWIZARD_ACCOUNTS_REGISTRATION: "open",
-    DOCWIZARD_RENDER_SPAWN_WORKER: "true",
-    DOCWIZARD_SYNC_ENABLED: "false",
-    DOCWIZARD_LOG_LEVEL: "WARNING",
-    DOCWIZARD_SCRYPT_LOG_N: "10",
+    DOKWIZARD_CONFIG: path.join(dir, "none.toml"),
+    DOKWIZARD_SERVER_HOST: "127.0.0.1",
+    DOKWIZARD_SERVER_PORT: String(port),
+    DOKWIZARD_SERVER_PUBLIC_URL: base,
+    DOKWIZARD_SERVER_PUBLISH_URL: `http://127.0.0.1:${port}`,
+    DOKWIZARD_SERVER_PREVIEW_URL: `http://127.0.0.1:${port}/_preview`,
+    DOKWIZARD_SERVER_DATA_DIR: path.join(dir, "app"),
+    DOKWIZARD_SERVER_PUBLISH_DIR: path.join(dir, "publish"),
+    DOKWIZARD_SERVER_JOBS_DIR: path.join(dir, "jobs"),
+    DOKWIZARD_SERVER_CACHE_DIR: path.join(dir, "cache"),
+    DOKWIZARD_ACCOUNTS_REGISTRATION: "open",
+    DOKWIZARD_RENDER_SPAWN_WORKER: "true",
+    DOKWIZARD_SYNC_ENABLED: "false",
+    DOKWIZARD_LOG_LEVEL: "WARNING",
+    DOKWIZARD_SCRYPT_LOG_N: "10",
   };
   const python = process.env.PYTHON ?? "python3";
-  const proc = spawn(python, ["-m", "docwizard", "serve"], {
+  const proc = spawn(python, ["-m", "dokwizard", "serve"], {
     cwd: ROOT,
     env: { ...process.env, PYTHONPATH: path.join(ROOT, "server"), ...config, ...env },
     stdio: ["ignore", "inherit", "inherit"],

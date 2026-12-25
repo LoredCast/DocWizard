@@ -44,7 +44,7 @@ function render(project) {
   const { keys, id, role } = project;
   const mayEdit = role !== "viewer";
   const owner = role === "owner";
-  document.title = `${project.name} – DocWizard`;
+  document.title = `${project.name} – DokWizard`;
   $("#crumb-project").textContent = project.name;
   const open = new Set([...root.querySelectorAll("details.fold[open]")].map((d) => d.id));
   const taken = new Set(project.files.map((f) => f.path));

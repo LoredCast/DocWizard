@@ -5,9 +5,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from docwizard import config
-from docwizard.asgi import create_app
-from docwizard.auth import passwords, users
+from dokwizard import config
+from dokwizard.asgi import create_app
+from dokwizard.auth import passwords, users
 from tests.asgi_client import Client
 from tests.fakes.oidc import FakeOIDC
 
@@ -21,7 +21,7 @@ async def op():
 
 @pytest.fixture
 async def oapp(cfg, op):
-    cfg.oidc = [config.OIDCProvider(id="kc", label="University login", issuer=op.issuer, client_id="docwizard",
+    cfg.oidc = [config.OIDCProvider(id="kc", label="University login", issuer=op.issuer, client_id="dokwizard",
                                     client_secret="s3cret", scopes=["openid", "profile", "email", "groups"],
                                     allowed_groups=["students", "staff"], admin_groups=["dw-admins"])]
     app = create_app(cfg)
@@ -126,7 +126,7 @@ async def test_linking_without_a_password_needs_a_recent_login(oapp, op):
 
 
 async def test_unfinished_logins_are_limited(oapp, op, monkeypatch):
-    from docwizard.auth import oidc
+    from dokwizard.auth import oidc
 
     monkeypatch.setattr(oidc, "MAX_PENDING", 5)
     for _ in range(12):

@@ -2,7 +2,7 @@
 
 import json
 
-from docwizard.projects import service as svc
+from dokwizard.projects import service as svc
 from tests.asgi_client import Client
 
 

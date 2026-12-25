@@ -32,14 +32,16 @@ ARG LATEX_FONTS="fontawesome fontawesome5 academicons newtx newpx libertine libe
 COPY deploy/latex_fonts.sh /tmp/latex_fonts.sh
 RUN if [ "$WITH_LATEX" = "1" ]; then sh /tmp/latex_fonts.sh $LATEX_FONTS; fi; rm /tmp/latex_fonts.sh
 
-COPY worker/docwizard_worker.py /opt/docwizard/docwizard_worker.py
+COPY worker/dokwizard_worker.py /opt/dokwizard/dokwizard_worker.py
 
 # Same tree as the app image, so the shared volumes start out the same whichever
 # container creates them: the app owns jobs/ and cache/, the worker owns jobs/sock/.
-RUN install -d -o 10001 -g 10001 /var/lib/docwizard-jobs /var/lib/docwizard-jobs/run /var/lib/docwizard-cache \
- && install -d -o 0 -g 0 -m 0755 /var/lib/docwizard-jobs/sock
+RUN install -d -o 10001 -g 10001 /var/lib/dokwizard-jobs /var/lib/dokwizard-jobs/run /var/lib/dokwizard-cache \
+ && install -d -o 0 -g 0 -m 0755 /var/lib/dokwizard-jobs/sock
+# The paths before 0.4.0, for compose files that still have them.
+RUN ln -s dokwizard-jobs /var/lib/docwizard-jobs && ln -s dokwizard-cache /var/lib/docwizard-cache
 
-ENV DOCWIZARD_WORKER_SOCKET=/var/lib/docwizard-jobs/sock/worker.sock \
-    DOCWIZARD_JOBS_DIR=/var/lib/docwizard-jobs \
-    DOCWIZARD_CACHE_DIR=/var/lib/docwizard-cache
-CMD ["python3", "-I", "/opt/docwizard/docwizard_worker.py"]
+ENV DOKWIZARD_WORKER_SOCKET=/var/lib/dokwizard-jobs/sock/worker.sock \
+    DOKWIZARD_JOBS_DIR=/var/lib/dokwizard-jobs \
+    DOKWIZARD_CACHE_DIR=/var/lib/dokwizard-cache
+CMD ["python3", "-I", "/opt/dokwizard/dokwizard_worker.py"]

@@ -4,6 +4,7 @@ data
 **/__pycache__
 **/.pytest_cache
 .hypothesis
+deploy/dokwizard.toml
 deploy/docwizard.toml
 deploy/secrets
 tests

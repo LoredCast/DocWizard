@@ -1,0 +1,28 @@
+# DokWizard configuration. Every key can also be set as DOKWIZARD_<SECTION>_<KEY>,
+# e.g. DOKWIZARD_SERVER_PUBLIC_URL. Values shown are the container defaults.
+
+[server]
+public_url = "http://localhost:8080"          # the app origin
+publish_url = "http://localhost:8081"           # a separate origin for previews and published sites
+preview_url = "http://localhost:8081/_preview"
+socket = "/run/dokwizard/app.sock"                # or leave empty and set host/port
+data_dir = "/var/lib/dokwizard"
+publish_dir = "/var/lib/dokwizard-publish"
+jobs_dir = "/var/lib/dokwizard-jobs"
+cache_dir = "/var/lib/dokwizard-cache"
+serve_static = false                              # the proxy serves /static/
+
+[accounts]
+registration = "closed"                           # open | closed
+min_password_length = 12
+
+[render]
+worker_socket = "/var/lib/dokwizard-jobs/sock/worker.sock"
+concurrency = 2
+timeout_seconds = 90
+memory_mb = 1536                                  # per render job
+default_layout = "default"
+
+[limits]
+max_document_bytes = 5000000
+max_upload_bytes = 50000000

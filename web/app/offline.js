@@ -16,7 +16,7 @@ const docs = projectId ? allDocs.filter((d) => d.meta?.project?.id === projectId
 if (projectId) {
   const name = kept.find((p) => p.projectId === projectId)?.name ?? docs[0]?.meta?.project?.name ?? "";
   if (name) {
-    document.title = `${name} – DocWizard`;
+    document.title = `${name} – DokWizard`;
     $(".crumbs").append(el("span", {}, "/"), el("span", {}, name));
     $("#offline-heading").textContent = name;
   }

@@ -3,7 +3,7 @@
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from docwizard.collab.merge import reconcile
+from dokwizard.collab.merge import reconcile
 
 WORDS = ["The", "result", "is", "positive", "negative", "a", "b", "cat", "dog", "😀"]
 

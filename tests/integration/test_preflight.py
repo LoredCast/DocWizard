@@ -3,7 +3,7 @@
 import io
 import zipfile
 
-from docwizard.render import anonymize, frontmatter, preflight
+from dokwizard.render import anonymize, frontmatter, preflight
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_render import HAS_TYPST, rapp, rclient, wait_job  # noqa: F401
 

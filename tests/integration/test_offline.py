@@ -55,7 +55,7 @@ async def test_home_mirrors_recent_and_snapshot_has_pins(client, app):
 
 def test_static_urls_change_with_the_files(app, tmp_path, monkeypatch):
     """Static files are cached as immutable, so changed files need new URLs (stale CSS otherwise)."""
-    from docwizard import asgi
+    from dokwizard import asgi
 
     (tmp_path / "css").mkdir()
     (tmp_path / "css" / "app.css").write_text("body { color: red }")
@@ -73,7 +73,7 @@ def test_static_urls_change_with_the_files(app, tmp_path, monkeypatch):
 async def test_app_serves_its_release_when_the_proxy_lacks_it(cfg):
     """Behind the proxy, the app answers for its own release's files, so app and proxy images from
     different builds (pulled between two image pushes) still get stylesheets and scripts."""
-    from docwizard.asgi import create_app
+    from dokwizard.asgi import create_app
 
     cfg.server.serve_static = False
     cfg.server.release = "nightly-abc1234"
@@ -89,7 +89,7 @@ async def test_app_serves_its_release_when_the_proxy_lacks_it(cfg):
         assert "immutable" in js.header("cache-control")
         # Only its own release, and nothing outside web/.
         assert (await client.get("/static/nightly-0000000/css/app.css")).status == 404
-        assert (await client.get("/static/nightly-abc1234/../server/docwizard/asgi.py")).status == 404
+        assert (await client.get("/static/nightly-abc1234/../server/dokwizard/asgi.py")).status == 404
     finally:
         await application.shutdown()
 

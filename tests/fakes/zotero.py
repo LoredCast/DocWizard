@@ -1,4 +1,4 @@
-"""A fake Zotero API (v3) for the parts DocWizard uses.
+"""A fake Zotero API (v3) for the parts DokWizard uses.
 
 Items as Zotero JSON with ``include=data,csljson``, ``since``, deleted objects, collections,
 child attachments and attachment files (redirected to a signed storage URL, like

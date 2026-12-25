@@ -2,8 +2,8 @@
 
 import re
 
-from docwizard.pages import sites
-from docwizard.render import edition
+from dokwizard.pages import sites
+from dokwizard.render import edition
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project
 from tests.integration.test_render import pytestmark, rapp, rclient  # noqa: F401

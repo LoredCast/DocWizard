@@ -10,7 +10,7 @@ Update versions and checksums together.
     python3 -I deploy/fetch_tools.py --browser-render DIR  # pandoc and Typst as WebAssembly, and the fonts
 
 Typst runs with --ignore-system-fonts; the render jobs add the fonts folder below to its font
-path (server/docwizard/render/design.py), so every layout can use these fonts.
+path (server/dokwizard/render/design.py), so every layout can use these fonts.
 """
 
 import hashlib
@@ -70,7 +70,7 @@ TOOLS = {
 }
 
 
-FONTS_DIR = Path("/usr/local/share/docwizard/fonts")
+FONTS_DIR = Path("/usr/local/share/dokwizard/fonts")
 GOOGLE_FONTS = "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl"
 NOTO = "https://github.com/notofonts/latin-greek-cyrillic/releases/download"
 # Static fonts under the SIL Open Font License: (file, url, sha256).

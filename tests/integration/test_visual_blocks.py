@@ -80,7 +80,7 @@ async def test_sheet_web_source(rapp, rclient, monkeypatch):
     import http.server
     import threading
 
-    from docwizard.api import data
+    from dokwizard.api import data
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802

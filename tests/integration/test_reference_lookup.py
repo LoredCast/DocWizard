@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from docwizard.citations import lookup
-from docwizard.netpolicy import Response
+from dokwizard.citations import lookup
+from dokwizard.netpolicy import Response
 from tests.integration.test_collab import new_project, open_editor
 
 NATURE = {"type": "article-journal", "title": "Deep learning", "container-title": "Nature", "volume": "521",
@@ -63,7 +63,7 @@ async def test_add_reference_api(client, app, monkeypatch):
             return Response(200, {}, json.dumps(ARXIV).encode(), url)
         return Response(404, {}, b"", url)
 
-    from docwizard.netpolicy import Policy
+    from dokwizard.netpolicy import Policy
 
     monkeypatch.setattr(Policy, "fetch", lambda self, *a, **kw: fake_fetch(*a, **kw))
     pid = await new_project(client)

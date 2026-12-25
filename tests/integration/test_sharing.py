@@ -2,8 +2,8 @@
 
 import re
 
-from docwizard.auth import passwords, users
-from docwizard.collab.changeset import ChangeSet, u16len
+from dokwizard.auth import passwords, users
+from dokwizard.collab.changeset import ChangeSet, u16len
 from tests.asgi_client import Client, WebSocket
 from tests.integration.test_collab import connect, new_project, open_editor
 

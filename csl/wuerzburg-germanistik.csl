@@ -3,17 +3,17 @@
   <info>
     <title>Universität Würzburg – Germanistik (Hausarbeit, Kurzbelege)</title>
     <title-short>Würzburg Germanistik</title-short>
-    <id>https://github.com/LoredCast/DocWizard/csl/wuerzburg-germanistik</id>
-    <link href="https://github.com/LoredCast/DocWizard/csl/wuerzburg-germanistik" rel="self"/>
-    <link href="https://github.com/LoredCast/DocWizard/csl/uni-wien-philosophie-kurzbelege" rel="template"/>
+    <id>https://github.com/LoredCast/DokWizard/csl/wuerzburg-germanistik</id>
+    <link href="https://github.com/LoredCast/DokWizard/csl/wuerzburg-germanistik" rel="self"/>
+    <link href="https://github.com/LoredCast/DokWizard/csl/uni-wien-philosophie-kurzbelege" rel="template"/>
     <link href="https://www.germanistik.uni-wuerzburg.de/fileadmin/04100600/2022/Hinweise-Hausarbeit.pdf" rel="documentation"/>
     <author>
-      <name>DocWizard</name>
+      <name>DokWizard</name>
     </author>
     <category citation-format="author-date"/>
     <category field="literature"/>
     <category field="linguistics"/>
-    <summary>Short citations after the Würzburg Germanistik "Hinweise zur Anfertigung und zum formalen Aufbau einer Hausarbeit" (Lehrstuhl für Didaktik der deutschen Sprache und Literatur): "(Bickler 2003, S. 34)" in the text and "Abraham, Ulf (1994): Titel. Ort: Verlag." in the bibliography. Based on DocWizard's Uni Wien Kurzbelege style.</summary>
+    <summary>Short citations after the Würzburg Germanistik "Hinweise zur Anfertigung und zum formalen Aufbau einer Hausarbeit" (Lehrstuhl für Didaktik der deutschen Sprache und Literatur): "(Bickler 2003, S. 34)" in the text and "Abraham, Ulf (1994): Titel. Ort: Verlag." in the bibliography. Based on DokWizard's Uni Wien Kurzbelege style.</summary>
     <updated>2026-11-16T00:00:00+00:00</updated>
     <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
   </info>

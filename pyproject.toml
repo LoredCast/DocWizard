@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "docwizard"
+name = "dokwizard"
 version = "0.1.0"
 description = "Self-hostable, copyleft editor for structured writing with pandoc Markdown and layouts"
 readme = "README.md"
@@ -23,13 +23,13 @@ dependencies = [
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "hypothesis>=6", "ruff==0.16.9"]
 
 [project.scripts]
-docwizard = "docwizard.__main__:main"
+dokwizard = "dokwizard.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["server"]
 
 [tool.setuptools.package-data]
-docwizard = ["templates/*.html", "db/migrations/*.sql", "auth/common-passwords.txt"]
+dokwizard = ["templates/*.html", "db/migrations/*.sql", "auth/common-passwords.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

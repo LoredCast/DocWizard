@@ -11,7 +11,7 @@
 //              document previewed in the browser (§6.4), so the PDF preview also works offline
 // Everything here is best effort: private windows and full disks just mean no offline copy.
 
-const DB_NAME = "docwizard";
+const DB_NAME = "docwizard"; // the old name: renaming it would lose edits made offline
 const DB_VERSION = 4;
 const KEEP = 50;
 const OWNER_KEY = "dw.owner";

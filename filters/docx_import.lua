@@ -1,5 +1,5 @@
 --[[
-docx_import.lua: Word comments and tracked changes for DocWizard's DOCX import (ARCHITECTURE.md §8.11).
+docx_import.lua: Word comments and tracked changes for DokWizard's DOCX import (ARCHITECTURE.md §8.11).
 
 Pandoc reads a .docx with --track-changes=all; this filter turns its comment and change
 spans into markers the app finds in the Markdown (private-use characters, which the

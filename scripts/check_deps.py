@@ -1,4 +1,4 @@
-"""Check that what DocWizard builds from is what the repository says (ARCHITECTURE.md §17). CI runs it.
+"""Check that what DokWizard builds from is what the repository says (ARCHITECTURE.md §17). CI runs it.
 
 - Every Python package in requirements.lock is in the inventory in §17.2, and the other way round.
 - The vendored browser code has the checksums in web/vendor/MANIFEST, nothing else lies next to it,
@@ -95,7 +95,7 @@ def npm_packages() -> dict[str, str]:
 
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "--npm":
-        package = {"name": "docwizard-audit", "private": True, "dependencies": npm_packages()}
+        package = {"name": "dokwizard-audit", "private": True, "dependencies": npm_packages()}
         (Path(sys.argv[2]) / "package.json").write_text(json.dumps(package, indent=2))
         return 0
     problems = python_packages() + vendored_files() + pins()

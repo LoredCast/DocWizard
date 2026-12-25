@@ -7,9 +7,9 @@ import subprocess
 
 import pytest
 
-from docwizard.render import design as designs
-from docwizard.render import jobs
-from docwizard.render.layouts import REPO_LAYOUTS, Layouts
+from dokwizard.render import design as designs
+from dokwizard.render import jobs
+from dokwizard.render.layouts import REPO_LAYOUTS, Layouts
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_render import HAS_TYPST, _pandoc_ok, _path, rapp, rclient, wait_job  # noqa: F401
@@ -200,7 +200,7 @@ async def test_layout_editor_api(app, client):
 
 
 async def test_private_layouts_belong_to_their_owner(app, client):
-    from docwizard.auth import passwords, users
+    from dokwizard.auth import passwords, users
 
     client.csrf = (await client.get("/api/me")).json()["csrf"]
     r = await client.post("/api/layouts", json={"name": "Private", "extends": "default"})
@@ -240,12 +240,12 @@ async def test_private_layouts_belong_to_their_owner(app, client):
 
 # -- front matter fields (§9.4) --------------------------------------------------
 def _where(layouts, lid):
-    from docwizard.render import fields
+    from dokwizard.render import fields
     return {item["key"]: item["where"] for item in fields.shown(layouts.get(lid).design)}
 
 
 def test_layouts_list_the_fields_they_print(tmp_path):
-    from docwizard.render import fields
+    from dokwizard.render import fields
 
     layouts = Layouts([REPO_LAYOUTS], tmp_path)
     for lay in layouts.list():
@@ -276,14 +276,14 @@ def test_layouts_list_the_fields_they_print(tmp_path):
     assert "abstract" in _where(layouts, "ieee") and "abstract" not in _where(layouts, "mla")
     assert fields.for_layout(layouts.get("turabian"))["titlePage"] is True
     # The editor shows the field texts in the interface language.
-    from docwizard import i18n
+    from dokwizard import i18n
     de = i18n.catalog("de")
     for entry in fields.describe(designs.complete({}))["catalog"].values():
         assert entry["label"] in de and entry["help"] in de, entry["key"]
 
 
 def test_fields_follow_a_changed_design():
-    from docwizard.render import fields
+    from dokwizard.render import fields
 
     design = designs.complete({"cover.fields": [{"key": "supervisor", "label": "Betreuung:"}, {"key": "byline"}],
                                "page.header": "author", "cover.abstract": False})

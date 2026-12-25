@@ -12,7 +12,7 @@ import { startServer } from "./server.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const PASSWORD = ["a", "long", "enough", "password"].join(" ");
-const RENDERS = Boolean(process.env.DOCWIZARD_FONTS_DIR); // set where the browser renderer is installed
+const RENDERS = Boolean(process.env.DOKWIZARD_FONTS_DIR); // set where the browser renderer is installed
 
 let server;
 let browser;

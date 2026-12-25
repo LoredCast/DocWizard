@@ -44,7 +44,8 @@ export function newId(prefix) {
 
 export const aesKey = (bytes) => crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
 
-// A key for one purpose, made from high-entropy key material.
+// A key for one purpose, made from high-entropy key material. The label keeps the name from before
+// 0.4.0 for good: with another one, nothing encrypted so far could be opened.
 export async function deriveKey(material, purpose) {
   const base = await crypto.subtle.importKey("raw", material, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(

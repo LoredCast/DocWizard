@@ -1,8 +1,8 @@
-# DocWizard — Architecture
+# DokWizard — Architecture
 
 > Status: draft 0.5 · Last updated: 2026-11-13 · License: AGPL-3.0-or-later
 
-This document describes what DocWizard is for, how it is built and why. It is the reference for contributors and self-hosters. When the code and this document disagree, fix one of them.
+This document describes what DokWizard is for, how it is built and why. It is the reference for contributors and self-hosters. When the code and this document disagree, fix one of them.
 
 ## Contents
 
@@ -36,9 +36,9 @@ This document describes what DocWizard is for, how it is built and why. It is th
 
 ## 1. Purpose
 
-DocWizard is a self-hostable, copyleft editor for structured writing: term papers, theses, articles, reports and documentation. Authors write plain text, pandoc Markdown first and LaTeX where needed. How the output looks comes entirely from **layouts**: versioned bundles of templates, styles and settings. There is no WYSIWYG formatting.
+DokWizard is a self-hostable, copyleft editor for structured writing: term papers, theses, articles, reports and documentation. Authors write plain text, pandoc Markdown first and LaTeX where needed. How the output looks comes entirely from **layouts**: versioned bundles of templates, styles and settings. There is no WYSIWYG formatting.
 
-DocWizard should:
+DokWizard should:
 
 - feel as fast as a native app: open instantly, type without lag;
 - make collaboration as easy as sending a link;
@@ -172,16 +172,16 @@ flowchart TB
 ## 5. Repository structure
 
 ```text
-docwizard/
+dokwizard/
 ├── ARCHITECTURE.md
 ├── README.md
 ├── LICENSE                          AGPL-3.0-or-later
 ├── pyproject.toml
 ├── requirements.lock                pinned with hashes
 ├── requirements-dev.lock            the same plus test tools, for CI
-├── server/docwizard/
+├── server/dokwizard/
 │   ├── __main__.py                  CLI: serve, migrate, create-admin, backup, check, rotate-key
-│   ├── config.py                    docwizard.toml (tomllib) + environment overrides
+│   ├── config.py                    dokwizard.toml (tomllib) + environment overrides
 │   ├── asgi.py                      ASGI entry: http / websocket / lifespan
 │   ├── http/
 │   │   ├── router.py                routes, middleware chain
@@ -235,7 +235,7 @@ docwizard/
 │   ├── secretbox.py                 AES-256-GCM for stored secrets, key rotation
 │   └── mail.py                      smtplib
 ├── worker/
-│   └── docwizard_worker.py          stdlib only: socket server, sandboxed job runner
+│   └── dokwizard_worker.py          stdlib only: socket server, sandboxed job runner
 ├── web/
 │   ├── app/
 │   │   ├── main.js                  page bootstrapping
@@ -336,7 +336,7 @@ Layering rules:
 | `/_shell/home`, `/_shell/editor` | App | Offline shells without server data, precached by the service worker ([§6.5](#65-offline-and-caching)) |
 | `<preview origin>/_preview/<token>/…` | App | HTML previews and their assets on a separate origin ([§6.4](#64-preview)) |
 
-Server-rendered pages use Jinja2 templates (`server/docwizard/templates/`) with autoescaping always on. Values are escaped unless explicitly marked safe, and CI fails if `|safe` or `Markup()` appears outside a short, reviewed list.
+Server-rendered pages use Jinja2 templates (`server/dokwizard/templates/`) with autoescaping always on. Values are escaped unless explicitly marked safe, and CI fails if `|safe` or `Markup()` appears outside a short, reviewed list.
 
 The editor shell embeds the snapshot as `<script type="application/json" id="snapshot">`. Inside it, every `<` is written as the JSON escape `\u003c` (and `>`, `&`, U+2028 and U+2029 are escaped the same way), so document text such as `</script>` can never close the tag. JSON data blocks are not executed, so they need no CSP nonce.
 
@@ -453,7 +453,7 @@ A document opens with the cursor where it was when it was last open in this brow
 - **Whole projects offline.** "Available offline" on the project page fetches an editor snapshot of every document (`POST /api/projects/{id}/offline`, only those whose version changed since the browser's copies) and keeps them with `kept: <projectId>`, which pruning skips. Every signed-in page refreshes kept projects at most every 5 minutes while online, so a train or plane trip starts from recent text. Offline, `/p/<project>` lists that project's documents from IndexedDB, and each opens in the editor shell, also documents never opened in this browser.
 - **The outbox.** Documents with waiting edits are sent as soon as any signed-in page is online, not only when the document is opened again: `POST /api/documents/{id}/merge` reconciles them like the socket's `merge` ([§8.6](#86-reconnect-and-offline)), idempotently by a merge id stored before sending. An open editor holds the Web Lock `dw-doc:<id>` for its document, and the outbox skips documents whose lock is taken, so no copy is written by two tabs. The page then says how many documents were sent and how many passages need a look.
 - **Back online.** The offline shells reload when the `online` event fires, and also check the server every 10 s, since the event isn't reliable. A copy whose client ID expired while offline reloads into the real editor page, which merges it.
-- **Installable.** `/manifest.webmanifest` lets browsers install DocWizard as an app with its own window; without a connection it starts with the offline shells.
+- **Installable.** `/manifest.webmanifest` lets browsers install DokWizard as an app with its own window; without a connection it starts with the offline shells.
 - **Never locked in.** `GET /api/projects/{id}/archive` downloads the project as a zip of plain files, with the current text of every document.
 
 ### 6.6 Web workers
@@ -470,7 +470,7 @@ The main thread runs only the editor and the UI.
 - The visual design is defined in [§25](#25-design-guide): OLED black by default, light mode as an option, nothing decorative.
 - System font stack for the UI. Layouts bring their own fonts for output.
 - Small DOM helpers in `web/app/ui/`, `<template>` elements for repeated markup, event delegation.
-- i18n: JSON catalogs per language in `server/docwizard/locale/`, keyed by the English text and shared by server pages and JS (the page carries its catalog). English, German (informal *du*), French (*vous*) and Spanish (*tú*); the account's choice, else a cookie, else the browser's `Accept-Language`. A test keeps the French and Spanish catalogs complete against the German one and their placeholders intact.
+- i18n: JSON catalogs per language in `server/dokwizard/locale/`, keyed by the English text and shared by server pages and JS (the page carries its catalog). English, German (informal *du*), French (*vous*) and Spanish (*tú*); the account's choice, else a cookie, else the browser's `Accept-Language`. A test keeps the French and Spanish catalogs complete against the German one and their placeholders intact.
 - Accessibility: full keyboard operation, visible focus, ARIA labels on icon-only buttons, `prefers-reduced-motion` respected.
 
 ### 6.8 Grammar and spelling
@@ -505,7 +505,7 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
 - Limits on body size per route, JSON nesting depth and request time.
 - Security headers on every response ([§15](#15-security-model)).
 - `X-Forwarded-Proto` is trusted only because the socket is reachable only by the proxy.
-- The client's address (`http/clientip.py`) comes from `X-Forwarded-For`, read from the right: the first address that isn't in `server.trusted_proxies` (by default the private ranges). What the client put into the header itself is further left and never counts, whether the outer proxy appends to the header or replaces it. Compose sets the list from `DOCWIZARD_TRUSTED_PROXIES`, which Caddy uses too.
+- The client's address (`http/clientip.py`) comes from `X-Forwarded-For`, read from the right: the first address that isn't in `server.trusted_proxies` (by default the private ranges). What the client put into the header itself is further left and never counts, whether the outer proxy appends to the header or replaces it. Compose sets the list from `DOKWIZARD_TRUSTED_PROXIES`, which Caddy uses too.
 
 ### 7.3 Database
 
@@ -513,7 +513,7 @@ Two checkers underline mistakes as people write Markdown: blue for grammar and s
 - **What "Saved" means.** The status bar shows "Saved" only for edits the server has committed this way. Edits on their way show "Saving…", and edits held in the browser show "Offline, N changes waiting". On slow storage, admins can set `durability = "normal"` (`synchronous=NORMAL`). Committed edits then still survive an app crash, but the last moments before a power loss can be lost, and the status bar says "Saved (crash-safe)" instead.
 - All writes go through one writer thread, which serializes them and avoids `SQLITE_BUSY`. Reads use per-thread connections.
 - Collaboration operations are group-committed in batches of at most 20 ms and broadcast only after the commit.
-- Migrations are numbered SQL files in `server/docwizard/db/migrations/`, applied in order at startup and forward-only. `PRAGMA user_version` records the current one.
+- Migrations are numbered SQL files in `server/dokwizard/db/migrations/`, applied in order at startup and forward-only. `PRAGMA user_version` records the current one.
 - Full-text search across a user's projects uses SQLite's FTS5 when it is compiled in (later milestone). The index is updated by the materializer, never in the collaboration commit path, so typing doesn't pay for indexing.
 
 ### 7.4 Data model
@@ -596,7 +596,7 @@ HTML previews never come from these routes; they live on the preview origin ([§
 | Snapshot and compaction | every 500 operations or after 60 s idle | [§8.5](#85-persistence-and-compaction) |
 | Sync scheduler | per target (default 60 s), plus 5 s after local changes settle | [§12](#12-sync) |
 | Citation refresh | per source (default 15 min) and on demand | [§10.2](#102-sources) |
-| Disk watcher | 5 s poll for loaded documents | compares `(mtime_ns, inode, size)` with `materialized_stat` and hashes only on a mismatch, so DocWizard's own writes never trigger a merge |
+| Disk watcher | 5 s poll for loaded documents | compares `(mtime_ns, inode, size)` with `materialized_stat` and hashes only on a mismatch, so DokWizard's own writes never trigger a merge |
 | Session and guest cleanup | hourly | |
 | Trash purge | daily | deletes trashed documents and assets older than 30 days |
 | Blob garbage collection | daily | deletes blobs unreferenced for more than 24 h; paused while a backup runs |
@@ -604,7 +604,7 @@ HTML previews never come from these routes; they live on the preview origin ([§
 
 ### 7.7 Storage quotas and limits
 
-A server open to people the admin doesn't know needs every write to have a ceiling. DocWizard keeps the knobs generic (no plans or billing in the code): an external provisioning script or the admin area sets them per account.
+A server open to people the admin doesn't know needs every write to have a ceiling. DokWizard keeps the knobs generic (no plans or billing in the code): an external provisioning script or the admin area sets them per account.
 
 - **What counts**: the projects an account owns, with everything in them: assets (active and trashed), each document at its current size and named versions (`service.user_storage_bytes`). Uploads by editors of a shared project count for its owner. Automatic history doesn't count: nobody can delete it by hand, and it is thinned by age.
 - **The limit**: `users.quota_bytes`, or `limits.default_quota_bytes` (2 GB) when that is empty. 0 or less means no limit, for one account or as the default.
@@ -618,14 +618,14 @@ A server open to people the admin doesn't know needs every write to have a ceili
 
 ### 8.1 Model
 
-DocWizard uses operational transformation with a central authority: `@codemirror/collab` in the browser and a Python authority on the server.
+DokWizard uses operational transformation with a central authority: `@codemirror/collab` in the browser and a Python authority on the server.
 
 - The server puts all updates in one order. A document's version is the number of updates applied to it.
 - A client may only push updates based on the current server version. Otherwise the push is rejected. The client then receives the missing updates, `receiveUpdates()` rebases its unconfirmed changes over them, and the client pushes again.
 - There is no server-side rebasing, no CRDT and no Yjs. The server only needs to apply and map changes.
 - Transformation is used only for live editing, where people see each other's changes within moments. Longer offline periods and outside edits are **reconciled** instead, with explicit conflicts ([§12.3](#123-reconciling-outside-edits)).
 
-Why not a CRDT: DocWizard always has a central server and documents are plain text, so this approach keeps the server small and dependency-free. CRDTs mainly help with peer-to-peer editing or long divergent offline work, which are non-goals.
+Why not a CRDT: DokWizard always has a central server and documents are plain text, so this approach keeps the server small and dependency-free. CRDTs mainly help with peer-to-peer editing or long divergent offline work, which are non-goals.
 
 ### 8.2 Wire protocol
 
@@ -839,7 +839,7 @@ flowchart LR
 
 - **Requests** come from editors (preview, 300 ms after typing pauses), from exports and from publishing.
 - **Cache key**: SHA-256 over the project content at that version, the layout content hash, target, options and tool versions. Identical requests from several collaborators share one job and one result.
-- **Scheduling**: per `(build, target)` only the newest request is kept. Older queued jobs are dropped and running ones are cancelled. `render.concurrency` jobs run at once (default 2, no upper clamp; give the worker the same number with `DOCWIZARD_WORKER_CONCURRENCY`).
+- **Scheduling**: per `(build, target)` only the newest request is kept. Older queued jobs are dropped and running ones are cancelled. `render.concurrency` jobs run at once (default 2, no upper clamp; give the worker the same number with `DOKWIZARD_WORKER_CONCURRENCY`).
 - **Fairness**:
   - *Fast lane.* LaTeX builds (`pdf-latex`), which can take minutes, may not use the `render.fast_lane` slots (default 1, at most `concurrency - 1`). They queue among themselves for the other slots, so HTML and Typst previews never wait behind a row of LaTeX builds. Quick targets use any free slot.
   - *Per person* (the actor: an account, or a guest). Each person renders `render.user_previews` previews at a time (default 1); more wait their turn without holding a slot. Each person has at most `render.user_exports` exports queued or running (default 2); more get `429 export_limit`.
@@ -942,16 +942,16 @@ Manifest:
   - instance layouts, installed by admins;
   - user layouts;
   - project layouts in `_layouts/<name>/` inside the project folder, so they sync with the project.
-- **Design settings**: how a layout renders is a flat object of typed settings in the manifest, `design` (for example `text.font`, `page.margin-left`, `heading.1.size`, `cover.fields`, `cite.style`). Children inherit their parent's settings key by key. The default layout's templates are static and read every setting: when a layout is cached, DocWizard generates `typst/design.typ` (a Typst dictionary, loaded as the pandoc partial `$design()$`), `html/design.css`, `html/cover.html` and `html/options.html` next to the templates. Every value is validated against the schema in `render/design.py` and written as a literal, so settings can't inject template or Typst code. The classic options (`fontsize`, `linestretch`, `papersize`, `section-numbering`, `toc`, `columns`, `titlepage`, `citation-style`) override the matching setting and take their default from it.
+- **Design settings**: how a layout renders is a flat object of typed settings in the manifest, `design` (for example `text.font`, `page.margin-left`, `heading.1.size`, `cover.fields`, `cite.style`). Children inherit their parent's settings key by key. The default layout's templates are static and read every setting: when a layout is cached, DokWizard generates `typst/design.typ` (a Typst dictionary, loaded as the pandoc partial `$design()$`), `html/design.css`, `html/cover.html` and `html/options.html` next to the templates. Every value is validated against the schema in `render/design.py` and written as a literal, so settings can't inject template or Typst code. The classic options (`fontsize`, `linestretch`, `papersize`, `section-numbering`, `toc`, `columns`, `titlepage`, `citation-style`) override the matching setting and take their default from it.
 - **Built-in layouts** follow published style guides, each with a README that cites the sections it implements: Chicago/Turabian, Oxford, APS, MLA, APA (student paper), MHRA and IEEE papers; the Vienna philosophy, Würzburg Germanistik and Göttingen value-chain-management guides; a general thesis layout and ACM (sigconf), Springer LNCS and Elsevier (elsarticle) formats for papers; Shunn's short story and novel manuscript formats, the German *Normseite* and a book manuscript; and scripts: a screenplay, a German *Drehbuch* and a two-column A/V script. Script layouts name their filters (`screenplay`, `avscript`) in the manifest; the filters turn plain Markdown written after Fountain's rules into script elements, which the default templates set from the `script.*` settings. In Typst a speech is one `dw-speech` call: a table whose repeating header and footer print the cue with `script.contd` and `script.more` when the speech breaks across a page, so it breaks between lines and is marked as the industry expects; the filter adds `script.contd` to a cue when the same character speaks again after action in a scene, and a cue ending in `^` sets the speech beside the previous one (`dw-dual`). Fountain files are converted on upload and offered as an export for script layouts (`projects/fountain.py`, app-side like `md-source`): the title page maps to front matter (Title, Author(s), Draft date, Contact), notes, boneyard, synopses and sections below level 1 become HTML comments (they don't print in Fountain either), `_underline_` becomes `[…]{.underline}`, `===` becomes `\newpage`, and action lines that Markdown would read as lists, code, citations or math are escaped.
 - **Starters**: a new project starts with files that fit its layout (`projects/starters.py`). The manifest's `starter` names the kind, and custom layouts inherit it; without one, script layouts start as a script and the rest as a paper. A paper is `paper.md` and `references.json`; a thesis or book is `thesis.md` (`book.md`) with the front matter and abstract, a file per chapter in `chapters/` and `references.json`, with those files as the project's build inputs in order; a novel is `novel.md` and chapter files without a bibliography; a short story or *Normseite* is one `story.md`; a screenplay or A/V script is `script.md` with a few lines of the script syntax. The text is in German for a German interface or a German layout, in English otherwise. When the layout's bibliography has no heading of its own (`bib.heading` is `none`), the starter names it with `reference-section-title`, so it never gets two.
 - **Layout editor** (`/layouts`): anyone with an account can copy a layout and change its design settings in a form built from the same schema, with a live PDF preview of a sample document (rendered from a draft copy of the layout that is deleted afterwards). A custom layout is a manifest in the database (`custom_layouts`) with `extends`, `design` (only what differs from the parent), the options authors get, and whether it is shared with everyone on the instance. Templates, files and filters always come from the parent, so custom layouts can't add code. Owners and admins change or delete them; a layout others are based on can't be deleted.
-- **Fonts**: Typst sees its embedded fonts, the fonts in `/usr/local/share/docwizard/fonts` (installed in the worker image by `deploy/fetch_tools.py`: Noto Serif and Sans, Tinos, Carlito, Cousine) and the layout's `fonts/` folder, never system fonts.
+- **Fonts**: Typst sees its embedded fonts, the fonts in `/usr/local/share/dokwizard/fonts` (installed in the worker image by `deploy/fetch_tools.py`: Noto Serif and Sans, Tinos, Carlito, Cousine) and the layout's `fonts/` folder, never system fonts.
 - **Editing files**: users can also duplicate a layout folder and edit its files, since templates and CSS are just text documents.
 - **Safety**:
   - Templates, CSS, CSL styles and variables are safe for anyone to edit. Pandoc templates cannot run code, and Typst and LaTeX run in the sandbox.
   - Lua filters run arbitrary code inside the render worker. They only run once an admin has approved the layout's filter files by hash. The hash covers every `.lua` file in the layout's `filters/` folder, including modules the filters `require`, and changing any of them revokes the approval.
-  - `defaults.json` is never passed to pandoc as is. Pandoc defaults can name filters, a data directory, resource paths, output and log files, and PDF engines with their options. DocWizard parses the file and passes on only an allowlist of formatting options (for example `variables`, `metadata`, `table-of-contents`, `number-sections`, `top-level-division`, `highlight-style`). Filters come only from the approved manifest list, and every path is set by the job.
+  - `defaults.json` is never passed to pandoc as is. Pandoc defaults can name filters, a data directory, resource paths, output and log files, and PDF engines with their options. DokWizard parses the file and passes on only an allowlist of formatting options (for example `variables`, `metadata`, `table-of-contents`, `number-sections`, `top-level-division`, `highlight-style`). Filters come only from the approved manifest list, and every path is set by the job.
   - Pandoc runs in an empty working directory, with inputs and resources passed by path. `LUA_PATH` and `LUA_PATH_5_4` point only at the approved `filters/` folder (plus `/usr/share/lua/5.4/?.lua` only when a distro pandoc binary excludes `lpeg` and loads system `lpeg.so`), and `LUA_CPATH` and `LUA_CPATH_5_4` are empty unless a distro build needs the system `lpeg.so` directory. `require()` therefore can't load a `.lua` or `.so` file from the project folder.
 
 ### 9.4 Document metadata
@@ -975,12 +975,12 @@ link-citations: true
 ---
 ```
 
-- DocWizard reads the front matter with a `meta` job, and only when the hash of the front-matter block changes.
+- DokWizard reads the front matter with a `meta` job, and only when the hash of the front-matter block changes.
 - `zotero:` entries are resolved by the app into a CSL-JSON file in the job directory before pandoc runs.
-- DocWizard-specific keys (`layout`, `layout-options`) are consumed by the app. Their values reach pandoc as variables.
+- DokWizard-specific keys (`layout`, `layout-options`) are consumed by the app. Their values reach pandoc as variables.
 - `lang` is the document's main language as a BCP 47 tag, `otherlangs` lists others it uses; passages in another language are marked `[mot]{lang=fr}` or `::: {lang=fr}`. See [§9.8](#98-document-languages).
 - `date` written as `2026-11-13` (or `2026-11`) is formatted for the language and the layout; anything else stays as written.
-- **Which fields a layout prints** follows from its design, not from a list kept by hand (`render/fields.py`): the title and subtitle, the keys in `cover.fields` and the first page's corners, the running header (`page.header`), the label before the page numbers (`page.number-label`, which uses `short-title`) and the declaration page. Title block entries made from other fields map back to them (`byline` is `author`, `place-date` is `place` and `date`). So every layout, built in or made in the layout editor, lists exactly what it prints. A catalog in the same module explains every field DocWizard knows: label, meaning, a snippet to insert and an example. The editor gets both in its snapshot, the layout API returns them, the gallery lists each layout's fields, and a new project's first document starts with an empty line for each field its layout prints beyond title, author and date. Layouts with templates of their own don't read the design, so for them only the general fields (`lang`, `bibliography`, …) are listed.
+- **Which fields a layout prints** follows from its design, not from a list kept by hand (`render/fields.py`): the title and subtitle, the keys in `cover.fields` and the first page's corners, the running header (`page.header`), the label before the page numbers (`page.number-label`, which uses `short-title`) and the declaration page. Title block entries made from other fields map back to them (`byline` is `author`, `place-date` is `place` and `date`). So every layout, built in or made in the layout editor, lists exactly what it prints. A catalog in the same module explains every field DokWizard knows: label, meaning, a snippet to insert and an example. The editor gets both in its snapshot, the layout API returns them, the gallery lists each layout's fields, and a new project's first document starts with an empty line for each field its layout prints beyond title, author and date. Layouts with templates of their own don't read the design, so for them only the general fields (`lang`, `bibliography`, …) are listed.
 
 ### 9.5 Targets
 
@@ -1011,7 +1011,7 @@ link-citations: true
 
 ### 9.7 Built-in filters
 
-These ship with DocWizard and are pre-approved:
+These ship with DokWizard and are pre-approved:
 
 - `crossref.lua`: numbered figures, tables, equations and sections, referenced as `[@fig:map]`. It runs before citeproc and replaces pandoc-crossref, which has to match the exact pandoc version.
 - `wordcount.lua`: word count in exports, using the same rules as the editor.
@@ -1029,9 +1029,9 @@ The order in a render is `lang.lua`, `data.lua`, `diagram.lua`, the layout's fil
 
 ### 9.8 Document languages
 
-A document says which language it is written in, and the render follows: dates, quotation marks, hyphenation, the bibliography's terms and punctuation, and every heading and label DocWizard generates.
+A document says which language it is written in, and the render follows: dates, quotation marks, hyphenation, the bibliography's terms and punctuation, and every heading and label DokWizard generates.
 
-- **Where the language comes from**: the front matter's `lang`, else the project's language (set on the project page, stored in `projects.lang`), else the layout's `text.lang`. Tags are normalized (`de_at` → `de-AT`, `German` → `de`); the project form lists the languages DocWizard knows by their own names. A project language changes the render cache key.
+- **Where the language comes from**: the front matter's `lang`, else the project's language (set on the project page, stored in `projects.lang`), else the layout's `text.lang`. Tags are normalized (`de_at` → `de-AT`, `German` → `de`); the project form lists the languages DokWizard knows by their own names. A project language changes the render cache key.
 - **Other languages**: spans and divs with a `lang` attribute, plus any listed in `otherlangs`. Pandoc passes them to citeproc and to HTML as `lang` attributes; `quotes.lua` sets their quotation marks and wraps them in Typst in `#text(lang: …)`, so hyphenation and Typst's own quotes follow too.
 - **Locale data** (`filters/locales.json`, after CLDR): for English, German, French, Spanish, Italian, Portuguese and Dutch, with regional variants (British English, Austrian and Swiss German, …), quotation marks, month names, date patterns, number grouping and terms. For fifteen other languages quotation marks only; their dates fall back to ISO and their terms to English. The project form marks which is which.
 - **Dates**: `text.date-format` chooses `long` ("13 November 2026", "13. November 2026", "November 13, 2026"), `day-month-year`, `numeric`, `iso` or `as-written`. The original stays available as `date-iso`.
@@ -1066,7 +1066,7 @@ A document says which language it is written in, and the render follows: dates, 
 | Source | How | Refresh |
 |---|---|---|
 | Zotero Web API | Per-user, read-only API key for a user or group library, optionally one collection. Fetched server-side as CSL-JSON (`format=csljson`), incrementally with `since=<version>` and the `Last-Modified-Version` header | Every 15 min and on demand |
-| Zotero desktop (local API) | Zotero 7's local API (`http://localhost:23119/api`, user `0`), which answers like the Web API. The server connects to it, so it works when DocWizard runs on the same computer or network and an admin allows the host. Zotero rejects requests from web pages, so the browser can't use it directly. Its versions are local to one installation, named by `Zotero-Server-ID`; a different ID starts a full refresh | Every 15 min and on demand |
+| Zotero desktop (local API) | Zotero 7's local API (`http://localhost:23119/api`, user `0`), which answers like the Web API. The server connects to it, so it works when DokWizard runs on the same computer or network and an admin allows the host. Zotero rejects requests from web pages, so the browser can't use it directly. Its versions are local to one installation, named by `Zotero-Server-ID`; a different ID starts a full refresh | Every 15 min and on demand |
 | Project files | `.json` (CSL-JSON) used directly; `.bib` and `.ris` converted with `bib2csl` | When the file changes |
 | Better BibTeX auto-export | Better BibTeX keeps a `.bib` or CSL-JSON export current on the user's machine. Placed in a synced folder or the project, it is picked up like any project file and carries citation keys chosen in Zotero | On sync |
 
@@ -1076,7 +1076,7 @@ Attachment files (§10.4) come from Zotero's file storage (`/items/<key>/file`, 
 
 ### 10.3 Citation keys
 
-Pandoc uses the CSL-JSON `id` as the citation key. For Zotero Web API items, DocWizard sets `id` from the first of these that exists:
+Pandoc uses the CSL-JSON `id` as the citation key. For Zotero Web API items, DokWizard sets `id` from the first of these that exists:
 
 1. the CSL `citation-key` field;
 2. a `Citation Key: …` line in the item's Extra field (Better BibTeX's pinned keys);
@@ -1108,8 +1108,8 @@ The References panel takes a DOI, an ISBN or an arXiv ID (also as a doi.org or a
 ### 11.1 Data directories
 
 ```text
-/var/lib/docwizard/              app only, back this up
-├── docwizard.db                 SQLite (plus docwizard.db-wal, docwizard.db-shm)
+/var/lib/dokwizard/              app only, back this up
+├── dokwizard.db                 SQLite (plus dokwizard.db-wal, dokwizard.db-shm)
 ├── projects/<project-id>/       materialized project folders, mirrored by sync
 │   ├── paper.md
 │   ├── references.json
@@ -1121,19 +1121,19 @@ The References panel takes a DOI, an ISBN or an arXiv ID (also as a doi.org or a
 ├── private-cache/               account exports and Zotero files, mode 0700, safe to delete
 └── renders/                     render cache, safe to delete
 
-/var/lib/docwizard-publish/      published sites; app writes, proxy reads
-/var/lib/docwizard-cache/        layouts by hash, Typst packages; app writes, worker reads only
-/var/lib/docwizard-jobs/         worker scratch space; no backup needed
+/var/lib/dokwizard-publish/      published sites; app writes, proxy reads
+/var/lib/dokwizard-cache/        layouts by hash, Typst packages; app writes, worker reads only
+/var/lib/dokwizard-jobs/         worker scratch space; no backup needed
 ├── run/<job-id>/                one directory per job, mode 0700, owned by its job user
 └── latex/<build-id>/            persistent latexmk build directories, mode 0700
-/run/secrets/docwizard_key       AES-256-GCM master key (file or container secret)
+/run/secrets/dokwizard_key       AES-256-GCM master key (file or container secret)
 ```
 
 ### 11.2 Canonical state
 
 **Invariant:** for every document, the committed snapshot plus the operations after it in SQLite are authoritative, whether or not the document is loaded. For every asset, the database row and its blob are authoritative. Project files are a materialized copy and an interface for outside edits. They are never authoritative on their own.
 
-- **Text documents:** the materializer first records what it is about to write (`pending_sha256`), then writes the file atomically, then records the written content as a blob (`materialized_sha256`) together with the file's stat. After a crash, a file matching `pending_sha256` is recognized as DocWizard's own write, not an outside edit.
+- **Text documents:** the materializer first records what it is about to write (`pending_sha256`), then writes the file atomically, then records the written content as a blob (`materialized_sha256`) together with the file's stat. After a crash, a file matching `pending_sha256` is recognized as DokWizard's own write, not an outside edit.
 - **Assets:** content goes into `blobs/<sha256>` before the row that refers to it is committed. The file in the project folder is a copy.
 - **Outside edits** (an admin editing on disk, a sync client pointed at the data directory) are detected by comparing a file with its last materialized state, by stat first and hash on mismatch.
   - For text, the change from the last materialized content to the file is reconciled into the document like any outside edit ([§12.3](#123-reconciling-outside-edits)).
@@ -1145,7 +1145,7 @@ The References panel takes a DOI, an ISBN or an arXiv ID (also as a doi.org or a
 1. Rebuild each document's text from its latest snapshot plus operations.
 2. Compare the file on disk with the last materialized state.
 3. If the file is unchanged but the database is newer (`materialized_version < version`, for example after a crash between commit and materialization), rewrite the file from the database.
-4. If the file changed outside DocWizard, reconcile the change, using the last materialized content as the base. Neither side overwrites the other.
+4. If the file changed outside DokWizard, reconcile the change, using the last materialized content as the base. Neither side overwrites the other.
 5. Materialize the result.
 
 A crash at any point loses nothing that was committed. The database is never rolled back to match an older file.
@@ -1164,14 +1164,14 @@ A `.csv` or `.tsv` document can name an HTTPS address (`data_sources`, `api/data
 
 ### 11.4 Backups
 
-The database is authoritative and asset content lives in an immutable blob store, so a consistent backup needs no global pause. `docwizard backup <dest>`:
+The database is authoritative and asset content lives in an immutable blob store, so a consistent backup needs no global pause. `dokwizard backup <dest>`:
 
 1. takes a lock that pauses blob garbage collection;
 2. copies the database with SQLite's online backup API, which gives a consistent snapshot while edits continue;
 3. copies `blobs/`. Blobs are written before any row refers to them and never change, so every blob the database copy references already exists. Blobs added in the meantime are harmless extras;
 4. copies `layouts/`.
 
-Project folders, published sites, the citation cache, the render cache and the jobs and cache volumes are not backed up. `docwizard restore <src>` copies the database, blobs and layouts back, then rebuilds every project folder from the database and blobs and republishes all publications.
+Project folders, published sites, the citation cache, the render cache and the jobs and cache volumes are not backed up. `dokwizard restore <src>` copies the database, blobs and layouts back, then rebuilds every project folder from the database and blobs and republishes all publications.
 
 The master key is backed up separately, not next to the data it encrypts. Restores are tested from backups taken while edits, sync and renders are running ([§20](#20-testing)).
 
@@ -1184,11 +1184,11 @@ The master key is backed up separately, not next to the data it encrypts. Restor
   - Nextcloud and ownCloud;
   - Seafile, through its WebDAV server SeafDAV, which an admin must enable;
   - any standards-compliant WebDAV server.
-- For every file DocWizard keeps the **base**: its content and remote ETag at the last successful sync (`sync_state`, with content in `blobs/`).
+- For every file DokWizard keeps the **base**: its content and remote ETag at the last successful sync (`sync_state`, with content in `blobs/`).
 
 ### 12.2 Algorithm
 
-On each poll, DocWizard lists the remote tree with `PROPFIND` (`Depth: 1`, walking folders). Nextcloud updates folder ETags when their contents change, so unchanged subtrees are skipped. Then, for every path that exists locally, remotely or in the base:
+On each poll, DokWizard lists the remote tree with `PROPFIND` (`Depth: 1`, walking folders). Nextcloud updates folder ETags when their contents change, so unchanged subtrees are skipped. Then, for every path that exists locally, remotely or in the base:
 
 | Local vs base | Remote vs base | Action |
 |---|---|---|
@@ -1207,7 +1207,7 @@ After each successful transfer, the base is updated.
 
 **Renames keep their document id.** Comments, versions, recent pins and publications are keyed by `doc_id`, so a rename must not become a delete plus a new document:
 
-- **Outgoing:** renames made in DocWizard are sent as WebDAV `MOVE`.
+- **Outgoing:** renames made in DokWizard are sent as WebDAV `MOVE`.
 - **Incoming:** within one poll, a remote delete and a remote create are paired as a rename, and the sync engine updates `documents.path` (or `assets.path`) in place:
   1. on Nextcloud and ownCloud, when both have the same `oc:fileid`, which survives renames even when the content also changed;
   2. elsewhere (Seafile, generic WebDAV), when the new file's SHA-256 equals the deleted file's base hash.
@@ -1223,7 +1223,7 @@ The inputs are `base` (the last common text), `ours` (the authority's current te
 2. **Find conflicts.** A change from `theirs` conflicts with a change from `ours` when their ranges in `base` overlap or touch, or when both fall in the same sentence. A sentence ends at `.`, `?`, `!` or `:` followed by whitespace, or at a line end.
 3. **Apply the rest.** Non-conflicting changes from `theirs` are mapped onto `ours` and applied as one update from a system author (for example "Sync: Nextcloud"), so they show up in history.
 4. **Record conflicts.** For each conflict, the document keeps `ours` in place. A conflict record (`conflicts`) stores the base text and the `theirs` alternative, anchored to the region and mapped through later edits like a comment ([§8.8](#88-comments)).
-5. **Keep everything recoverable.** The complete `theirs` text is saved as a named version, for example "Remote version, Nextcloud, 13 Nov 22:10". For sync, it is also written as a conflict copy, `name (conflict YYYY-MM-DD HHMM).md`, next to the file on both sides, so people working outside DocWizard see it too.
+5. **Keep everything recoverable.** The complete `theirs` text is saved as a named version, for example "Remote version, Nextcloud, 13 Nov 22:10". For sync, it is also written as a conflict copy, `name (conflict YYYY-MM-DD HHMM).md`, next to the file on both sides, so people working outside DokWizard see it too.
 
 ```text
 Base:    The result is positive.
@@ -1240,7 +1240,7 @@ Result:  The result is negative.     + conflict "inconclusive" (Nextcloud), unre
 
 ### 12.4 Providers and credentials
 
-- **Nextcloud**: Login Flow v2 gets an app password without the user typing their main password into DocWizard. Remote URL: `…/remote.php/dav/files/<user>/<path>`.
+- **Nextcloud**: Login Flow v2 gets an app password without the user typing their main password into DokWizard. Remote URL: `…/remote.php/dav/files/<user>/<path>`.
 - **Seafile**: `…/seafdav/<library>/<path>`, with the user's Seafile credentials or a dedicated account.
 - **Generic WebDAV**: URL, username and password or token.
 - Credentials are stored encrypted with AES-256-GCM. Outbound hosts are subject to the outbound request policy ([§15](#15-security-model)).
@@ -1263,8 +1263,8 @@ A target can also be a folder on the server itself, for setups where Syncthing, 
 
 A target can be one branch of a git repository over HTTPS (GitHub, GitLab, Gitea, Forgejo and others), authenticated with a username and an access token.
 
-- DocWizard keeps a clone in `<data_dir>/sync-git/<target id>/`. Each run fetches the branch (`--depth 1`) and resets the clone to it, syncs the project with the clone's files exactly like a folder ([§12.6](#126-folders-on-the-server)), then commits what it wrote as one commit and pushes. When nothing changed, there is no commit. The message lists the files ("Update paper.md and 2 other files"), and commits are by the person who connected the repository.
-- If someone pushed in the meantime, the commit is rebased onto theirs and pushed again, up to three times. If the push still fails, the run fails and the sync bases go back to what they were, so the next run compares both sides with the last state that really reached the repository. Nothing is lost either way, because DocWizard's own text is authoritative ([§11.2](#112-canonical-state)).
+- DokWizard keeps a clone in `<data_dir>/sync-git/<target id>/`. Each run fetches the branch (`--depth 1`) and resets the clone to it, syncs the project with the clone's files exactly like a folder ([§12.6](#126-folders-on-the-server)), then commits what it wrote as one commit and pushes. When nothing changed, there is no commit. The message lists the files ("Update paper.md and 2 other files"), and commits are by the person who connected the repository.
+- If someone pushed in the meantime, the commit is rebased onto theirs and pushed again, up to three times. If the push still fails, the run fails and the sync bases go back to what they were, so the next run compares both sides with the last state that really reached the repository. Nothing is lost either way, because DokWizard's own text is authoritative ([§11.2](#112-canonical-state)).
 - An empty repository or a missing branch is created by the first push. The clone is a cache: if it's missing, the next run clones again and starts without bases, so files on both sides are compared by content.
 - Files whose names start with a dot (`.github/`, `.gitignore`) stay in git and aren't imported. Files that the repository's `.gitignore` excludes stay in the clone but are never committed.
 - **Isolation:** git runs with no system or user configuration, no hooks, no credential helpers, no terminal prompts, `core.symlinks=false` and no submodules. Only `https://` remotes are accepted, plus `http://` for hosts an admin allowed. The host is checked with the outbound request policy ([§15](#15-security-model)) and git is pinned to the address that passed (`http.curloptResolve`), so a DNS change can't redirect it; redirects aren't followed. The token reaches git as an HTTP header through its environment (`GIT_CONFIG_*`), never on its command line, and is masked in errors.
@@ -1298,14 +1298,14 @@ Registration mode is an admin setting: `open`, `invite` (invitation by email or 
 
 ### 13.3 Sessions and CSRF
 
-- **Session cookie**: named `__Host-docwizard`, holding a random 256-bit token, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. The database stores only its SHA-256.
+- **Session cookie**: named `__Host-dokwizard`, holding a random 256-bit token, with `Secure`, `HttpOnly`, `SameSite=Lax` and `Path=/`. The database stores only its SHA-256.
 - **Lifetime**: idle timeout of 14 days for users and 24 hours for guests (configurable). However much it is used, a session ends 30 days after its login (`security.session_max_days`). Sessions are rotated at login and when privileges change, and users can list and revoke them in settings.
 - **CSRF**: unsafe requests need a matching `Origin` header and an `X-CSRF-Token` header equal to the session's CSRF token, which pages receive in a meta tag. Server-rendered forms carry it as a hidden field.
 - **WebSocket**: the upgrade checks `Origin` and the session. Open sockets are checked again whenever access may have ended: a session, user, member, project or share link was removed or changed (triggers on the database writer's connection notice every path), or the guest settings changed, and every 30 seconds for expiries and changes made from the command line. A socket whose session is gone, or whose role in an open document is no longer the one it opened with, is closed. The browser reconnects and gets the access it has now.
 
 ### 13.4 OIDC
 
-- **Flow**: authorization code with PKCE (S256), `state` and `nonce`. DocWizard is a confidential client (`client_secret_basic` or `client_secret_post`).
+- **Flow**: authorization code with PKCE (S256), `state` and `nonce`. DokWizard is a confidential client (`client_secret_basic` or `client_secret_post`).
 - **Discovery and keys**: discovery via `/.well-known/openid-configuration` and the JWKS are both cached. The JWKS is refreshed when a token has an unknown `kid`.
 - **ID token validation**:
   - the signature is verified with joserfc against the provider's JWKS, with an explicit algorithm allowlist (RS256, PS256, ES256, EdDSA);
@@ -1350,12 +1350,12 @@ The admin area covers:
 - **Users**: create, invite, disable, suspend (and unpublish everything), delete, reset password, set role, quota, LaTeX permission and render time limit, require TOTP, view sessions.
 - **Publications**: every published site with its owner; unpublish, take down, suspend the owner ([§14.4](#144-publishing)).
 - **Instance settings**: registration mode, guest policy, default layout, limits (render, upload, sync), SMTP status, outbound request policy.
-- **OIDC providers**: configured in `docwizard.toml` so secrets stay out of the database. The admin area shows their status and can run a test login.
+- **OIDC providers**: configured in `dokwizard.toml` so secrets stay out of the database. The admin area shows their status and can run a test login.
 - **Layouts**: install layouts, approve Lua filters by hash, set the instance default, manage CSL styles and Typst packages.
 - **Health**: tool versions (pandoc, Typst, TeX), worker status, queue depth, disk usage, recent errors.
 - **Audit log**.
 
-The CLI (`python -m docwizard …`) provides `serve`, `migrate`, `create-admin`, `reset-password`, `backup`, `check` (tools, sandbox, file permissions) and `rotate-key`.
+The CLI (`python -m dokwizard …`) provides `serve`, `migrate`, `create-admin`, `reset-password`, `backup`, `check` (tools, sandbox, file permissions) and `rotate-key`.
 
 ### 13.7 Self-service
 
@@ -1366,12 +1366,12 @@ What an account can do for itself, so a public server doesn't route every reques
 - **Export**: `GET /settings/export` streams a zip: `account.json` (profile, projects and roles, comments written, linked logins, Zotero libraries without keys, custom layouts), owned projects under `projects/`, projects shared with the account under `shared/`, and named versions under `versions/`. It is written to `private-cache/exports` in the data directory, which render jobs can't read, and removed after an hour (on the next export or the daily housekeeping); one export per account runs at a time.
 - **Deleting the account** needs the username typed, the password (or, without one, a login in the last 15 minutes) and the two-step code when it is on. Owned projects are deleted with their published sites and folders, or, when asked, handed to one of their editors. Sessions, logins, tokens, recovery codes, notifications and Zotero libraries go with the account; audit entries about it keep only that something happened. Comments in others' projects stay under the name they were written with. The last admin can't delete themselves.
 
-### 13.8 A service around DocWizard
+### 13.8 A service around DokWizard
 
-DocWizard knows accounts and limits, not prices or payments. A separate program, such as one that sells more storage, can set them (`api/service.py`). Both sides share `hosting.service_key`; without it none of this exists.
+DokWizard knows accounts and limits, not prices or payments. A separate program, such as one that sells more storage, can set them (`api/service.py`). Both sides share `hosting.service_key`; without it none of this exists.
 
 - `GET /api/service/accounts/{id}`: an account's use and limits. `PUT /api/service/accounts/{id}/limits` sets `quotaBytes`, `renderPriority`, `renderSecondsMonth`, `renderTimeoutSeconds` and `plan` (a name shown in the settings). `null` goes back to the server's default. The key is sent as a bearer token; changes are in the audit log.
-- With `hosting.account_url`, the settings link to `/account/plan`, which sends the person there with a `ticket`: base64url JSON (`id`, `name`, `email` if confirmed, `lang`, `exp`, `nonce`), a dot, and its HMAC-SHA256 over `docwizard-ticket:` and that text. It is valid for 60 seconds, and the other side must accept each nonce only once.
+- With `hosting.account_url`, the settings link to `/account/plan`, which sends the person there with a `ticket`: base64url JSON (`id`, `name`, `email` if confirmed, `lang`, `exp`, `nonce`), a dot, and its HMAC-SHA256 over `dokwizard-ticket:` and that text. It is valid for 60 seconds, and the other side must accept each nonce only once.
 - Accounts are told apart by `id`, which is never given out again after an account was deleted. A deleted account answers 404; its number stays empty.
 
 ## 14. Sharing, guests and publishing
@@ -1405,11 +1405,11 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 
 ### 14.4 Publishing
 
-- Owners, and editors if allowed, can publish a document as a static site. DocWizard renders the `html` target with the layout's template and writes it to `/var/lib/docwizard-publish/<slug>/`, with images and an optional PDF download.
+- Owners, and editors if allowed, can publish a document as a static site. DokWizard renders the `html` target with the layout's template and writes it to `/var/lib/dokwizard-publish/<slug>/`, with images and an optional PDF download.
 - Published sites are served by the proxy from a **separate origin** (for example `pub.example.org`) with a strict CSP and no scripts. Documents can contain raw HTML, which must never run on the app origin.
 - Visibility is public or unlisted (unguessable slug). Republishing is manual by default; "update automatically" re-renders once edits settle.
-- Slugs match `[a-z0-9][a-z0-9-]{2,63}`. Every path starting with `_` on the publish host (such as `/_preview/`) is reserved for DocWizard and can never be a slug. Names that read as part of the server or as official (`admin`, `api`, `assets`, `static`, `login`, `register`, `healthz`, `metrics`, `well-known`, `robots`, `sitemap`, `abuse`, `security`, `terms`, `privacy`, … in `RESERVED_SLUGS`) are refused too; a publication keeps an address it had before.
-- **Search engines**: unlisted sites always get `X-Robots-Tag: noindex, nofollow` (the proxy matches `/u-*`) and a `robots` meta tag. Public sites are indexable unless `server.index_public_sites = false`; the proxy reads `DOCWIZARD_PUBLIC_ROBOTS` (`all` or `noindex, nofollow`), so set both.
+- Slugs match `[a-z0-9][a-z0-9-]{2,63}`. Every path starting with `_` on the publish host (such as `/_preview/`) is reserved for DokWizard and can never be a slug. Names that read as part of the server or as official (`admin`, `api`, `assets`, `static`, `login`, `register`, `healthz`, `metrics`, `well-known`, `robots`, `sitemap`, `abuse`, `security`, `terms`, `privacy`, … in `RESERVED_SLUGS`) are refused too; a publication keeps an address it had before.
+- **Search engines**: unlisted sites always get `X-Robots-Tag: noindex, nofollow` (the proxy matches `/u-*`) and a `robots` meta tag. Public sites are indexable unless `server.index_public_sites = false`; the proxy reads `DOKWIZARD_PUBLIC_ROBOTS` (`all` or `noindex, nofollow`), so set both.
 - **Books** (*Publish as a book*, `render/edition.py`): the rendered page of the whole project (every `buildInputs` chapter) is split at its top-level sections into one page per chapter (`01-introduction.html`, …) and a front page with the title, authors, the contents, downloads and *Cite this work* (a plain reference and BibTeX, from the front matter's title, authors and date, and the site's address). Each chapter page has a contents sidebar (a collapsible list on narrow screens), previous and next links, its own footnotes, and links across chapters rewritten to the right page. Footnotes and citations show their text when hovered or focused, and a light/dark switch inverts the reading colors; both are CSS only (a checkbox and `:hover`/`:focus-within`), so the site keeps `script-src 'none'`.
 - **Downloads**: PDF, EPUB and Word (DOCX), each rendered from the same snapshot; with *Anonymize* every download is anonymized too ([§9.9](#99-checking-before-submitting-and-anonymized-exports)).
 - **Password** (optional, at least six characters, scrypt-hashed in `publications.password_hash`): the site is written to `<data_dir>/publish-locked/<slug>/` instead, which the proxy doesn't serve, and the app serves it at `/_site/<slug>/` on the publish host (`pages/sites.py`; the proxy passes `/_site/*` and `/_report/*` on). Without a valid cookie a form asks for the password (ten tries, then one every ten seconds per address and site). The cookie `dw_site` is scoped to `/_site/<slug>/`, lasts 30 days and is an HMAC of the slug and expiry keyed with the password's hash, so a new password locks every reader out. Protected sites are never indexed. Removing the password moves the site back to the public folder.
@@ -1437,7 +1437,7 @@ People who review a text often don't write Markdown: supervisors, editors, produ
 
 The publish and preview origins allow inline styles (`style-src 'self' 'unsafe-inline'`), because pandoc's syntax highlighting and user layouts may emit them. Nothing sensitive lives on those origins.
 
-**Remaining risk.** With a separate user per job, concurrent jobs can at most see each other's command lines in `/proc`, and every path they reveal is closed to them. What remains is a kernel or container escape from inside a job. DocWizard can't prevent that, but limits it: the worker has no network and no access to the app's data, and bubblewrap namespaces narrow the attack surface further where available.
+**Remaining risk.** With a separate user per job, concurrent jobs can at most see each other's command lines in `/proc`, and every path they reveal is closed to them. What remains is a kernel or container escape from inside a job. DokWizard can't prevent that, but limits it: the worker has no network and no access to the app's data, and bubblewrap namespaces narrow the attack surface further where available.
 
 ### 15.1 Encrypted projects
 
@@ -1582,7 +1582,7 @@ The exact package list and versions are recorded in `web/vendor/MANIFEST`.
 
 ### 17.4 Licensing
 
-DocWizard is licensed AGPL-3.0-or-later. All runtime dependencies are compatible: they are permissively licensed, and pandoc and TeX run as separate programs.
+DokWizard is licensed AGPL-3.0-or-later. All runtime dependencies are compatible: they are permissively licensed, and pandoc and TeX run as separate programs.
 
 AGPL section 13 requires offering the source to network users. Every page footer links to `/source`, which points to the exact source of the running release (`source_url` in the config, plus the release id). Anyone running a modified version must point this link at their modified source.
 
@@ -1611,23 +1611,23 @@ services:
   app:
     build: { context: .., dockerfile: deploy/Dockerfile.app }
     restart: unless-stopped
-    user: "10001:10001"          # docwizard-app
+    user: "10001:10001"          # dokwizard-app
     read_only: true              # writes only to the volumes and /tmp
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
-    mem_limit: ${DOCWIZARD_APP_MEMORY:-2g}
+    mem_limit: ${DOKWIZARD_APP_MEMORY:-2g}
     tmpfs: ["/tmp"]
     volumes:
-      - data:/var/lib/docwizard
-      - publish:/var/lib/docwizard-publish
-      - jobs:/var/lib/docwizard-jobs
-      - render-cache:/var/lib/docwizard-cache
-      - run:/run/docwizard
-      - ./docwizard.toml:/etc/docwizard/docwizard.toml:ro
-    secrets: [docwizard_key]
+      - data:/var/lib/dokwizard
+      - publish:/var/lib/dokwizard-publish
+      - jobs:/var/lib/dokwizard-jobs
+      - render-cache:/var/lib/dokwizard-cache
+      - run:/run/dokwizard
+      - ./dokwizard.toml:/etc/dokwizard/dokwizard.toml:ro
+    secrets: [dokwizard_key]
     environment:
-      DOCWIZARD_SERVER_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
+      DOKWIZARD_SERVER_TRUSTED_PROXIES: ${DOKWIZARD_TRUSTED_PROXIES:-private_ranges}
     depends_on: [worker]
 
   worker:
@@ -1643,11 +1643,11 @@ services:
     mem_limit: 4g
     tmpfs: ["/tmp:size=512m"]
     volumes:
-      - jobs:/var/lib/docwizard-jobs
-      - render-cache:/var/lib/docwizard-cache:ro
+      - jobs:/var/lib/dokwizard-jobs
+      - render-cache:/var/lib/dokwizard-cache:ro
 
   proxy:
-    image: ${DOCWIZARD_REGISTRY:-ghcr.io/loredcast}/docwizard-proxy:${DOCWIZARD_TAG:-main}
+    image: ${DOKWIZARD_REGISTRY:-ghcr.io/loredcast}/dokwizard-proxy:${DOKWIZARD_TAG:-main}
     build: { context: .., dockerfile: deploy/Dockerfile.proxy }
     restart: unless-stopped
     read_only: true
@@ -1658,19 +1658,19 @@ services:
     mem_limit: 512m
     tmpfs: ["/tmp", "/config"]
     ports:
-      - "${DOCWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
-      - "${DOCWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
+      - "${DOKWIZARD_APP_LISTEN:-127.0.0.1:8080}:8080"
+      - "${DOKWIZARD_PUBLISH_LISTEN:-127.0.0.1:8081}:8081"
     environment:
-      DOCWIZARD_TRUSTED_PROXIES: ${DOCWIZARD_TRUSTED_PROXIES:-private_ranges}
+      DOKWIZARD_TRUSTED_PROXIES: ${DOKWIZARD_TRUSTED_PROXIES:-private_ranges}
     volumes:
-      - run:/run/docwizard
+      - run:/run/dokwizard
       - publish:/srv/publish:ro
       - caddy:/data
 
 volumes: { data: {}, publish: {}, jobs: {}, render-cache: {}, run: {}, caddy: {} }
 
 secrets:
-  docwizard_key: { file: ./secrets/docwizard_key }
+  dokwizard_key: { file: ./secrets/dokwizard_key }
 ```
 
 ```caddyfile
@@ -1687,12 +1687,12 @@ write.example.org {
 		}
 		handle {
 			rewrite * /static{uri}
-			reverse_proxy unix//run/docwizard/app.sock
+			reverse_proxy unix//run/dokwizard/app.sock
 		}
 	}
 
 	handle {
-		reverse_proxy unix//run/docwizard/app.sock
+		reverse_proxy unix//run/dokwizard/app.sock
 	}
 }
 
@@ -1701,7 +1701,7 @@ pub.example.org {
 
 	# Previews: served by the app through capability URLs; the app sets their headers.
 	handle /_preview/* {
-		reverse_proxy unix//run/docwizard/app.sock
+		reverse_proxy unix//run/dokwizard/app.sock
 	}
 
 	handle {
@@ -1720,7 +1720,7 @@ pub.example.org {
 ### 18.2 Bare metal
 
 - systemd units for the app and the worker (`deploy/systemd/`).
-- The worker runs as `docwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available. Its unit hides the app's data, published sites and config (`InaccessiblePaths=`); adjust the paths if yours differ.
+- The worker runs as `dokwizard-worker`, never the app's user, with the same five capabilities granted by systemd (`AmbientCapabilities=`). It runs each job as its own user from the pool, and under bubblewrap where available. Its unit hides the app's data, published sites and config (`InaccessiblePaths=`); adjust the paths if yours differ.
 - Any reverse proxy.
 
 ### 18.3 Upgrades
@@ -1731,36 +1731,38 @@ pub.example.org {
 
 Release notes call out breaking config changes. The service worker picks up the new release prefix on the next load and removes old caches.
 
+**The old name.** Before 0.4.0 this was DocWizard. What setups from then rely on is still accepted: `DOCWIZARD_` variables (`config.with_old_names`, the worker, `deploy/proxy.sh`), `docwizard.toml`, `docwizard.db`, `python -m docwizard`, the session cookie, the old paths (links in the images) and the old image names (CI tags both). Three names in the browser stay as they were, because renaming them would lose data: the IndexedDB databases `docwizard` and `docwizard-vault`, and the key label `docwizard/e2ee/1/` of encrypted projects (§15.1).
+
 ### 18.4 Observability
 
 - JSON-lines logs on stdout via stdlib `logging`, with request id, user id, route, status and duration.
 - `/healthz` reports app liveness, cheaply.
 - `/readyz` (no login, any host) checks that the database takes a write, the worker answers `hello` and the data, jobs, cache and publish disks have 200 MB free. It answers `200` or `503` with the checks as JSON, for load balancers and orchestrators.
-- `/metrics` in Prometheus text format (hand-written), admin-only. Besides counts of users, projects and the like: `docwizard_renders_total{target,status}`, `docwizard_render_duration_seconds{target}` (histogram), `docwizard_render_queue_depth`, `docwizard_render_rejections_total`, `docwizard_quota_rejections_total`, `docwizard_registrations_total` and `docwizard_storage_bytes`. Counters start at zero with each process. Labels never carry user names, ids or paths.
+- `/metrics` in Prometheus text format (hand-written), admin-only. Besides counts of users, projects and the like: `dokwizard_renders_total{target,status}`, `dokwizard_render_duration_seconds{target}` (histogram), `dokwizard_render_queue_depth`, `dokwizard_render_rejections_total`, `dokwizard_quota_rejections_total`, `dokwizard_registrations_total` and `dokwizard_storage_bytes`. Counters start at zero with each process. Labels never carry user names, ids or paths.
 - The admin health page ([§13.6](#136-admin)).
 
 ## 19. Configuration
 
-Configuration lives in `docwizard.toml`, read with `tomllib`. Every key can be overridden by an environment variable `DOCWIZARD_<SECTION>_<KEY>`. Secrets can be read from files (`*_file` keys).
+Configuration lives in `dokwizard.toml`, read with `tomllib`. Every key can be overridden by an environment variable `DOKWIZARD_<SECTION>_<KEY>`. Secrets can be read from files (`*_file` keys).
 
 ```toml
 [server]
 public_url   = "https://write.example.org"
 publish_url  = "https://pub.example.org"
 preview_url  = "https://pub.example.org/_preview"   # any origin other than public_url
-socket       = "/run/docwizard/app.sock"
-data_dir     = "/var/lib/docwizard"
-publish_dir  = "/var/lib/docwizard-publish"
-jobs_dir     = "/var/lib/docwizard-jobs"
-cache_dir    = "/var/lib/docwizard-cache"
+socket       = "/run/dokwizard/app.sock"
+data_dir     = "/var/lib/dokwizard"
+publish_dir  = "/var/lib/dokwizard-publish"
+jobs_dir     = "/var/lib/dokwizard-jobs"
+cache_dir    = "/var/lib/dokwizard-cache"
 durability   = "full"                       # or "normal", see §7.3
 serve_static = false
 trusted_proxies = "private_ranges"          # proxies whose X-Forwarded-For counts, see §7.2
-source_url   = "https://git.example.org/docwizard"     # AGPL source offer
+source_url   = "https://git.example.org/dokwizard"     # AGPL source offer
 index_public_sites = true                   # search engines may index public publications (§14.4)
 
 [security]
-secret_key_file        = "/run/secrets/docwizard_key"
+secret_key_file        = "/run/secrets/dokwizard_key"
 allow_private_outbound = ["nextcloud.lan"]          # exceptions to the SSRF policy
 session_idle_days      = 14
 session_max_days       = 30
@@ -1782,25 +1784,25 @@ require_email_verification = false   # needs [smtp]
 host          = "smtp.example.org"
 port          = 587
 starttls      = true
-username      = "docwizard@example.org"
+username      = "dokwizard@example.org"
 password_file = "/run/secrets/smtp_password"
-from          = "DocWizard <docwizard@example.org>"
+from          = "DokWizard <dokwizard@example.org>"
 
 [[oidc]]
 id                 = "keycloak"
 label              = "University login"
 issuer             = "https://id.example.org/realms/main"
-client_id          = "docwizard"
+client_id          = "dokwizard"
 client_secret_file = "/run/secrets/oidc_keycloak"
 scopes             = ["openid", "profile", "email", "groups"]
 username_claim     = "preferred_username"
 groups_claim       = "groups"
 allowed_groups     = ["students", "staff"]
-admin_groups       = ["docwizard-admins"]
+admin_groups       = ["dokwizard-admins"]
 auto_create        = true
 
 [render]
-worker_socket       = "/var/lib/docwizard-jobs/worker.sock"
+worker_socket       = "/var/lib/dokwizard-jobs/worker.sock"
 concurrency         = 4
 timeout_seconds     = 90
 memory_mb           = 1536
@@ -1819,7 +1821,7 @@ monthly_seconds     = 0      # render time per account and month (§9.2); 0: no 
 priority_seconds    = 60     # what one step of an account's priority counts in the queue
 
 [hosting]
-service_key  = ""            # for a service around DocWizard (§13.8), 32 characters or more; empty: off
+service_key  = ""            # for a service around DokWizard (§13.8), 32 characters or more; empty: off
 account_url  = ""            # where /account/plan sends people
 
 [assist]
@@ -1944,7 +1946,7 @@ The roadmap is a thin vertical slice first. The **first release gate** is: *I ca
 
 ## 25. Design guide
 
-DocWizard's interface is a tool, not a brand. The reference point is [dufs](https://github.com/sigoden/dufs): one toolbar, one table, the system font and nothing else. The document text is the most important thing on screen, and everything else stays out of its way.
+DokWizard's interface is a tool, not a brand. The reference point is [dufs](https://github.com/sigoden/dufs): one toolbar, one table, the system font and nothing else. The document text is the most important thing on screen, and everything else stays out of its way.
 
 OLED dark is the default and the reference design. Light mode is the same design with different token values.
 
@@ -1957,7 +1959,7 @@ OLED dark is the default and the reference design. Light mode is the same design
 5. **Words before icons.** Actions are labeled with words. Icons appear only next to a label, or where the meaning is universal and a tooltip and `aria-label` exist.
 6. **No motion.** State changes are instant.
 7. **Native elements.** Use `<button>`, `<table>`, `<dialog>`, `<details>`, the `popover` attribute and native form controls, styled minimally.
-8. **Nothing decorative.** No illustrations, empty-state art, emoji, mascots or logo graphics in the UI. The wordmark is the word "DocWizard" in the UI font at weight 600. The favicon is a single monochrome SVG glyph.
+8. **Nothing decorative.** No illustrations, empty-state art, emoji, mascots or logo graphics in the UI. The wordmark is the word "DokWizard" in the UI font at weight 600. The favicon is a single monochrome SVG glyph.
 
 ### 25.2 Themes
 
@@ -2056,7 +2058,7 @@ Text tokens meet WCAG AA (≥ 4.5:1), also on `--hover`. Placeholders are quiete
 Home: recent documents (the first six; *Show all* opens the rest) and projects, two plain tables in a column at most 50rem wide, with the top bar and footer lined up with it. The filters (text, tag, layout, *Shared with me*, *Archived (n)*) stand in the Projects heading and act on projects only. On phones each row has a muted second line with what the hidden columns say, and long names end in an ellipsis; a project's tags follow its name as muted `#tag` links that filter by the tag, and *Settings* sets the tags and archives it.
 
 ```text
-DocWizard                                     [ Search…        ]   New project   Jane ▾
+DokWizard                                     [ Search…        ]   New project   Jane ▾
 ──────────────────────────────────────────────────────────────────────────────────────
 Recent
 Name                                   Project               Opened              Size
@@ -2101,7 +2103,7 @@ On phones the top bar stays one row: search is an icon beside *New project* and 
 Settings: plain links as navigation (the current one in bold), then a simple form.
 
 ```text
-DocWizard / Settings                                                           Jane ▾
+DokWizard / Settings                                                           Jane ▾
 ──────────────────────────────────────────────────────────────────────────────────────
 Profile   Security   Citations   Sync   Layouts
 

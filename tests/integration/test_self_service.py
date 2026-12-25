@@ -6,8 +6,8 @@ import os
 import re
 import zipfile
 
-from docwizard.asgi import create_app
-from docwizard.pages.lifecycle import device_label
+from dokwizard.asgi import create_app
+from dokwizard.pages.lifecycle import device_label
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project, open_editor
 from tests.integration.test_sharing import USER_PASSWORD, make_user

@@ -2,7 +2,7 @@
 
 import pytest
 
-from docwizard.render.jobs import latex_engine
+from dokwizard.render.jobs import latex_engine
 
 
 @pytest.mark.parametrize("declared, texts, engine", [

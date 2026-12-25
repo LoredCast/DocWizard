@@ -3,7 +3,7 @@
 import base64
 import json
 
-from docwizard.api import browser_render
+from dokwizard.api import browser_render
 from tests.integration.test_collab import new_project, open_editor
 
 
@@ -40,8 +40,8 @@ async def test_render_kit(app, client, monkeypatch):
     kit = r.json()
     assert kit["doc"] == "paper.md" and kit["inputs"] == ["paper.md"]
     assert kit["pandoc"]["input-files"] == ["src/paper.md"]
-    assert kit["pandoc"]["output-file"] == "src/.docwizard.typ" and kit["pandoc"]["to"] == "typst"
-    assert kit["typst"]["main"] == "src/.docwizard.typ"
+    assert kit["pandoc"]["output-file"] == "src/.dokwizard.typ" and kit["pandoc"]["to"] == "typst"
+    assert kit["typst"]["main"] == "src/.dokwizard.typ"
     files = kit["files"]
     assert "src/paper.md" in files and "src/figures/dot.png" in files and "b64" in files["src/figures/dot.png"]
     assert json.loads(files["options.json"]["text"])

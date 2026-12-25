@@ -2,7 +2,7 @@
 
 import re
 
-from docwizard.auth import qr, totp
+from dokwizard.auth import qr, totp
 from tests.asgi_client import Client
 
 
@@ -20,7 +20,7 @@ def test_rfc6238_vectors():
 
 
 def test_qr_matrix_shape():
-    grid = qr.matrix(totp.provisioning_uri(totp.new_secret(), "jane", "DocWizard"))
+    grid = qr.matrix(totp.provisioning_uri(totp.new_secret(), "jane", "DokWizard"))
     assert len(grid) in range(21, 58, 4)
     # Finder pattern corners are dark, the separator next to them light.
     assert grid[0][0] and grid[0][6] and not grid[0][7]

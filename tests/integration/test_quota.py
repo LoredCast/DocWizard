@@ -2,7 +2,7 @@
 
 import re
 
-from docwizard.projects import service as svc
+from dokwizard.projects import service as svc
 from tests.integration.test_collab import connect, insert_at_end, new_project, open_editor
 from tests.integration.test_sharing import make_user
 
@@ -97,7 +97,7 @@ async def test_live_edits_over_quota_are_refused_but_deleting_works(client, app)
     room = app.rooms.loaded(doc)
     assert room.version == s["version"]
     # Deleting text is always allowed.
-    from docwizard.collab.changeset import ChangeSet, u16len
+    from dokwizard.collab.changeset import ChangeSet, u16len
 
     n = u16len(s["text"])
     cs = ChangeSet.of([(n - 5, n, "")], n).to_json()

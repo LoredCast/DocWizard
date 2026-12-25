@@ -46,7 +46,7 @@ async function main() {
   const file = project.files.find((f) => f.id === fileId);
   if (!file || file.broken) throw new Error(t("This document can't be opened with your key."));
   const kind = kindOf(file.path);
-  document.title = `${file.path} – ${project.name} – DocWizard`;
+  document.title = `${file.path} – ${project.name} – DokWizard`;
   $("#crumb-project").textContent = project.name;
   $("#crumb-file").textContent = file.path;
 

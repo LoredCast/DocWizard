@@ -8,8 +8,8 @@ import subprocess
 
 import pytest
 
-from docwizard.render import languages
-from docwizard.render.layouts import REPO_LAYOUTS
+from dokwizard.render import languages
+from dokwizard.render.layouts import REPO_LAYOUTS
 from tests.integration.test_collab import new_project
 from tests.integration.test_render import HAS_TYPST, _pandoc_ok, _path, rapp, rclient, wait_job  # noqa: F401
 

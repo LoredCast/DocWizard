@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from docwizard.render.publish import PublishError, check_slug, robots_tag
+from dokwizard.render.publish import PublishError, check_slug, robots_tag
 from tests.asgi_client import Client
 from tests.integration.test_collab import new_project
 from tests.integration.test_sharing import make_user
@@ -147,9 +147,9 @@ async def test_legal_links_in_footers(app, client):
 
 
 def test_legal_config_is_checked(tmp_path):
-    from docwizard import config
+    from dokwizard import config
 
-    path = tmp_path / "docwizard.toml"
+    path = tmp_path / "dokwizard.toml"
     path.write_text('[legal]\nterms_url = "javascript:alert(1)"\n')
     with pytest.raises(ValueError, match="terms_url"):
         config.load(path, env={})
@@ -174,7 +174,7 @@ async def test_readyz(app):
 
 
 async def test_metrics(client, app):
-    from docwizard.render.scheduler import RenderResult
+    from dokwizard.render.scheduler import RenderResult
 
     async def run(key, project_id, target, *args, **kwargs):
         return RenderResult(key, "ok", target, "index.html", [], project_id=project_id)
@@ -185,14 +185,14 @@ async def test_metrics(client, app):
     await app.renderer.render(project, "html")
     app.quotas.rejections = 2
     text = (await client.get("/metrics")).text
-    assert 'docwizard_renders_total{target="html",status="ok"} 1' in text
-    assert 'docwizard_render_duration_seconds_count{target="html"} 1' in text
-    assert 'docwizard_render_duration_seconds_bucket{target="html",le="+Inf"} 1' in text
-    assert "# TYPE docwizard_render_duration_seconds histogram" in text
-    assert "docwizard_render_queue_depth 0" in text
-    assert "docwizard_quota_rejections_total 2" in text
-    assert "docwizard_registrations_total 0" in text
-    used = int(re.search(r"^docwizard_storage_bytes (\d+)$", text, re.M).group(1))
+    assert 'dokwizard_renders_total{target="html",status="ok"} 1' in text
+    assert 'dokwizard_render_duration_seconds_count{target="html"} 1' in text
+    assert 'dokwizard_render_duration_seconds_bucket{target="html",le="+Inf"} 1' in text
+    assert "# TYPE dokwizard_render_duration_seconds histogram" in text
+    assert "dokwizard_render_queue_depth 0" in text
+    assert "dokwizard_quota_rejections_total 2" in text
+    assert "dokwizard_registrations_total 0" in text
+    used = int(re.search(r"^dokwizard_storage_bytes (\d+)$", text, re.M).group(1))
     assert used > 0
     # No personal data in labels.
     assert "jane" not in text

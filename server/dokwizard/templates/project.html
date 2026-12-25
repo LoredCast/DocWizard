@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} – DokWizard{% endblock %}
+{% block crumbs %}<a class="wordmark" href="/">DokWizard</a><span>/</span><span>{{ project.name }}</span>{% endblock %}
+{% block main_class %}content column{% endblock %}
+{% block content %}
+{% set may_edit = can(role, "edit") %}
+{% set ns = namespace(layout=project.layout_id, docs=0) %}
+{% for lay in layouts %}{% if lay.id == project.layout_id %}{% set ns.layout = lay.name %}{% endif %}{% endfor %}
+{% for e in tree %}{% if e.type == "document" %}{% set ns.docs = ns.docs + 1 %}{% endif %}{% endfor %}
+{# A section of the settings that folds: its name, a muted word on its state, ▸. *id* also opens it from the address. #}
+{% macro fold(id, title, state="", bad=false) %}<details class="card fold" id="{{ id }}"{% if opened == id %} open{% endif %}>
+  <summary><h2>{{ title }}</h2>{% if state %}<span class="fold-state {{ 'error' if bad else 'muted' }}">{{ state }}</span>{% endif %}</summary>
+  <div class="fold-body">{{ caller() }}</div>
+</details>{% endmacro %}
+{% macro saved() %}<span class="save-note" role="status"></span>{% endmacro %}
+<div class="project-page">
+{% if error %}<p class="error" role="alert">{{ _(error) }}</p>{% endif %}
+<header class="project-head">
+  <div class="project-title">
+    <h1>{{ project.name }}</h1>
+    <p class="muted project-meta">
+      <span data-layout-name>{{ ns.layout }}</span>
+      <span>{{ _("1 document") if ns.docs == 1 else _("{n} documents", n=ns.docs) }}</span>
+      {% if members %}<span>{{ _("1 member") if members|length == 1 else _("{n} members", n=members|length) }}</span>{% endif %}
+      <span>{{ _(role|capitalize) }}</span>
+    </p>
+  </div>
+  <div class="project-bar" data-project="{{ project.id }}" data-project-name="{{ project.name }}">
+    {% if not guest %}
+    <label class="switch" title="{{ _('Keep every document of this project in this browser, to read and edit without a connection.') }}">
+      <input type="checkbox" data-keep-offline> <span>{{ _("Available offline") }}</span>
+    </label>
+    <span class="muted" data-offline-state role="status"></span>
+    {% endif %}
+    <a class="button" href="/api/projects/{{ project.id }}/archive" download>{{ _("Download as .zip") }}</a>
+  </div>
+</header>
+
+{% if tabs|length > 1 %}
+<nav class="tabs" id="project-tabs" aria-label="{{ _('Project') }}">
+  {% for key in tabs %}<a href="/p/{{ project.id }}{% if key != 'files' %}?tab={{ key }}{% endif %}" data-tab="{{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ _({"files": "Files", "activity": "Activity", "settings": "Settings"}[key]) }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+<div class="tab-panel" data-panel="files"{% if tab != "files" %} hidden{% endif %}>
+<section class="files-card" aria-labelledby="files-title">
+  <h2 id="files-title" class="visually-hidden">{{ _("Files") }}</h2>
+  {% if may_edit %}
+  <form class="upload-form" data-upload="{{ project.id }}">
+    <label class="button primary">{{ _("Upload files") }}<input type="file" name="file" multiple class="visually-hidden"></label>
+    <span class="muted" data-upload-status role="status"></span>
+    <p class="muted hint">{{ _("Word files (.docx) keep their comments and tracked changes. Fountain screenplays (.fountain) become documents.") }}</p>
+  </form>
+  {% endif %}
+  <div class="table-wrap">
+  <table class="home-list files">
+    <thead><tr><th>{{ _("Name") }} ▴</th><th class="opt">{{ _("Kind") }}</th><th class="opt">{{ _("Modified") }}</th><th class="num opt">{{ _("Size") }}</th>{% if may_edit %}<th class="act"><span class="visually-hidden">{{ _("Actions") }}</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in tree %}
+    {% set kind = _(e.kind) if e.type == "document" else _("file") %}
+    <tr data-href="{{ doc_url(project.id, e.path) }}">
+      <td class="name file-name"><span class="row-name"><a href="{{ doc_url(project.id, e.path) }}" title="{{ e.path }}">{{ e.path }}</a></span>
+        <span class="row-sub"><span>{{ kind }}</span><span>{{ e.updatedAt|reltime }}</span><span>{{ e.size|filesize }}</span></span></td>
+      <td class="opt muted">{{ kind }}</td>
+      <td class="opt muted" title="{{ e.updatedAt }}">{{ e.updatedAt|reltime }}</td>
+      <td class="num opt muted">{{ e.size|filesize }}</td>
+      {% if may_edit %}
+      <td class="num act">
+        <details class="menu file-menu">
+          <summary aria-label="{{ _('Rename or delete {name}', name=e.path) }}">{{ _("Edit") }}</summary>
+          <div class="menu-body">
+            <form method="post" class="form">
+              <input type="hidden" name="_csrf" value="{{ csrf }}">
+              <input type="hidden" name="action" value="rename-file">
+              <input type="hidden" name="path" value="{{ e.path }}">
+              <label>{{ _("New name") }} <input name="new_path" value="{{ e.path }}" required></label>
+              <div><button type="submit">{{ _("Rename") }}</button></div>
+            </form>
+            <form method="post" data-confirm="{{ _('Move {name} to the trash?', name=e.path) }}">
+              <input type="hidden" name="_csrf" value="{{ csrf }}">
+              <input type="hidden" name="action" value="delete-file">
+              <input type="hidden" name="path" value="{{ e.path }}">
+              <button type="submit" class="danger">{{ _("Delete") }}</button>
+            </form>
+          </div>
+        </details>
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ 5 if may_edit else 4 }}" class="muted">{{ _("No files yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if may_edit %}
+  <form method="post" class="row new-doc">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="new-document">
+    <input name="path" placeholder="chapter.md" required aria-label="{{ _('File name') }}">
+    <button type="submit">{{ _("Create document") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% if trash %}
+{% call fold("trash", _("Trash"), _("1 file") if trash|length == 1 else _("{n} files", n=trash|length)) %}
+  <p class="muted hint">{{ _("Deleted files stay here for 30 days and still count towards the owner's storage.") }}</p>
+  <ul class="plain">
+    {% for t in trash %}
+    <li><span class="spacer">{{ t.path }} <span class="muted">{{ t.size|filesize }} <span class="gap">{{ t.deleted_at|reltime }}</span></span></span>
+      <form method="post" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="restore-file">
+        {% if t.type == "document" %}<input type="hidden" name="doc_id" value="{{ t.id }}">
+        {% else %}<input type="hidden" name="path" value="{{ t.path }}"><input type="hidden" name="deleted_at" value="{{ t.deleted_at }}">{% endif %}
+        <button type="submit" class="link">{{ _("Restore") }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can(role, "delete_project") %}
+  <form method="post" data-confirm="{{ _('Delete everything in the trash for good? This can\'t be undone.') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="empty-trash">
+    <button type="submit" class="danger">{{ _("Empty trash permanently") }}</button>
+  </form>
+  {% endif %}
+{% endcall %}
+{% endif %}
+</div>
+
+{% if not guest %}
+<div class="tab-panel" data-panel="activity"{% if tab != "activity" %} hidden{% endif %}>
+<section class="activity-card" id="activity" aria-labelledby="activity-title">
+  <h2 id="activity-title" class="visually-hidden">{{ _("Activity") }}</h2>
+  {% if timeline %}
+  <ol class="plain activity-list">
+    {% for a in timeline %}
+    <li class="activity-item activity-{{ a.kind }}">
+      <span class="spacer">{% if a.currentPath and a.kind not in ("delete",) %}<a href="{{ doc_url(project.id, a.currentPath) }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</span>
+      <time class="muted" datetime="{{ a.when }}" title="{{ a.when }}">{{ a.at|reltime }}</time>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if timeline_more %}<p><a href="?tab=activity&amp;activity=more">{{ _("Show older activity") }}</a></p>{% endif %}
+  {% else %}
+  <p class="muted">{{ _("Nothing has happened yet. Edits, comments, renames and syncs show up here.") }}</p>
+  {% endif %}
+</section>
+</div>
+{% endif %}
+
+{% if "settings" in tabs %}
+<div class="tab-panel" data-panel="settings"{% if tab != "settings" %} hidden{% endif %}>
+{% if can(role, "edit") %}
+<section class="card" id="layout" aria-labelledby="layout-title">
+  <div class="section-head"><h2 id="layout-title">{{ _("Layout and language") }}</h2>{% if not guest %}<a href="/layouts/{{ project.layout_id }}" data-layout-link>{{ _("Edit layouts") }}</a>{% endif %}</div>
+  <form method="post" class="setting" data-autosave>
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="layout">
+    <label for="layout-select">{{ _("Layout") }}</label>
+    <select name="layout" id="layout-select">
+      {% for lay in layouts %}<option value="{{ lay.id }}" {% if lay.id == project.layout_id %}selected{% endif %}>{{ lay.name }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit">{{ _("Save") }}</button></noscript>
+    {{ saved() }}
+  </form>
+  <form method="post" class="setting" id="language" data-autosave>
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="language">
+    <label for="lang-select">{{ _("Document language") }}</label>
+    <select name="lang" id="lang-select" aria-describedby="lang-hint">
+      <option value="" {% if not project.lang %}selected{% endif %}>{{ _("As the layout says") }}</option>
+      {% for tag, label in languages %}<option value="{{ tag }}" {% if tag == project.lang %}selected{% endif %}>{{ label }} ({{ tag }}){% if tag not in full_languages %} – {{ _("quotation marks only") }}{% endif %}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit">{{ _("Save") }}</button></noscript>
+    {{ saved() }}
+    <p class="muted hint" id="lang-hint">{{ _("Dates, quotation marks, hyphenation and generated headings follow it. A document can set its own with lang: in its front matter.") }}</p>
+  </form>
+  <details class="disclosure" id="build"{% if opened == "build" %} open{% endif %}>
+  <summary>{{ _("Build inputs") }}{% if build_inputs %} <span class="fold-state muted">{{ _("1 file") if build_inputs|length == 1 else _("{n} files", n=build_inputs|length) }}</span>{% endif %}</summary>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="build-inputs">
+    <label>{{ _("Files that make up the document, one per line, in order") }}
+      <textarea name="inputs" rows="3" placeholder="main.tex&#10;chapters/01.md">{{ build_inputs|join("\n") }}</textarea></label>
+    <p class="muted hint">{{ _("Empty: each document previews and exports on its own. A root file (main.tex) or a list of Markdown chapters renders as one document, whichever of them you edit.") }}</p>
+    <div><button type="submit">{{ _("Save build inputs") }}</button></div>
+  </form>
+  </details>
+</section>
+{% endif %}
+{% if not guest %}
+{% call fold("dictionary", _("Project dictionary"), (_("1 word") if dictionary|length == 1 else _("{n} words", n=dictionary|length)) if dictionary else _("Empty")) %}
+  <p class="muted hint">{{ _("Names and terms the spelling check accepts in every document of this project, for everyone. Your own words are in your settings.") }}</p>
+  {% if dictionary %}
+  <ul class="word-list">
+    {% for w in dictionary %}
+    <li><span>{{ w }}</span>{% if may_edit %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove-word"><input type="hidden" name="word" value="{{ w }}"><button type="submit" class="link" aria-label="{{ _('Remove {word}', word=w) }}">×</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">{{ _("No words yet. Choose “Add to project dictionary” on a spelling mark, or add them here.") }}</p>{% endif %}
+  {% if may_edit %}
+  <form method="post" class="row">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="add-word">
+    <input name="words" required aria-label="{{ _('Words to add') }}" placeholder="{{ _('Words, separated by spaces') }}" spellcheck="false" autocomplete="off">
+    <button type="submit">{{ _("Add") }}</button>
+  </form>
+  {% endif %}
+{% endcall %}
+{% endif %}
+{% if not guest %}
+{% call fold("members", _("Members"), _("Only you") if members|length == 1 else _("{n} members", n=members|length)) %}
+  <ul class="plain member-list">
+    {% for m in members %}
+    <li><span class="spacer">{{ m.display_name }} <span class="muted">({{ _(m.role) }})</span></span>
+      {% if can(role, "manage_members") and m.role != "owner" %}
+      <form method="post" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="remove-member">
+        <input type="hidden" name="user_id" value="{{ m.id }}">
+        <button type="submit" class="link">{{ _("Remove") }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can(role, "manage_members") %}
+  <form method="post" class="add-member">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="add-member">
+    <label>{{ _("Username") }} <input name="username" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label>{{ _("Role") }}
+      <select name="role">
+        <option value="editor">{{ _("Editor") }}</option><option value="commenter">{{ _("Commenter") }}</option><option value="viewer">{{ _("Viewer") }}</option>
+      </select></label>
+    <button type="submit">{{ _("Add member") }}</button>
+  </form>
+  <form method="post" class="checks" data-autosave>
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="sharing">
+    <label class="choice"><input type="checkbox" name="editors_can_share" value="1" {% if project.editors_can_share %}checked{% endif %}> {{ _("Editors can create share links") }}</label>
+    <label class="choice"><input type="checkbox" name="editors_can_publish" value="1" {% if project.editors_can_publish %}checked{% endif %}> {{ _("Editors can publish") }}</label>
+    <noscript><button type="submit">{{ _("Save") }}</button></noscript>
+    {{ saved() }}
+  </form>
+  {% endif %}
+{% endcall %}
+{% endif %}
+{% if may_share %}
+{% call fold("share", _("Share links"), (_("1 link") if shares|length == 1 else _("{n} links", n=shares|length)) if shares else _("No links")) %}
+  {% if new_link %}
+  <p role="status">{{ _("New link, copy it now:") }} <input readonly value="{{ new_link }}" aria-label="{{ _('New share link') }}" data-select-on-focus></p>
+  {% endif %}
+  <ul class="plain">
+    {% for l in shares %}
+    <li><span class="spacer">{{ l.label or _("Link") }} <span class="muted">({{ _(l.role) }}{% if l.review %}, {{ _("review view") }}{% endif %}{% if l.has_password %}, {{ _("password") }}{% endif %}{% if l.expired %}, {{ _("expired") }}{% elif l.expires_at %}, {{ _("expires") }}{% endif %}{% if l.guests %}, {{ _("1 guest") if l.guests == 1 else _("{n} guests", n=l.guests) }}{% endif %})</span></span>
+      <form method="post" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input type="hidden" name="action" value="revoke-link">
+        <input type="hidden" name="link_id" value="{{ l.id }}">
+        <button type="submit" class="link">{{ _("Revoke") }}</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="muted">{{ _("No share links.") }}</li>
+    {% endfor %}
+  </ul>
+  <details class="disclosure"{% if new_link %} open{% endif %}>
+    <summary>{{ _("New share link") }}</summary>
+    <form method="post" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="create-link">
+      <div class="form-pair">
+        <label>{{ _("Role") }}
+          <select name="role">{% for r in link_roles %}<option value="{{ r }}">{{ _(r|capitalize) }}</option>{% endfor %}</select>
+        </label>
+        <label>{{ _("Expires") }}
+          <select name="expires_days"><option value="">{{ _("Never") }}</option><option value="1">{{ _("In 1 day") }}</option><option value="7">{{ _("In 7 days") }}</option><option value="30">{{ _("In 30 days") }}</option></select>
+        </label>
+        <label>{{ _("Password (optional)") }} <input name="password" type="password" autocomplete="new-password" minlength="6"></label>
+        <label>{{ _("Name (optional)") }} <input name="label" maxlength="80" placeholder="{{ _('Seminar group') }}"></label>
+      </div>
+      <label class="choice"><input type="checkbox" name="review" value="1"> {{ _("Open in the review view: the text as it reads, without Markdown, for commenting and suggesting changes") }}</label>
+      <div><button type="submit">{{ _("Create share link") }}</button></div>
+    </form>
+  </details>
+{% endcall %}
+{% endif %}
+{% if may_sync %}
+<div data-sync-project="{{ project.id }}">
+{% call fold("sync", _("Sync"), _("Off") if not sync else _("Last sync failed") if sync.status == "error" else _("Paused") if sync.status == "paused" else sync.label, sync and sync.status == "error") %}
+  {% if sync %}
+  <p>
+    {%- if sync.kind == "git" %}{{ _("Synced with the git repository") }} <strong>{{ sync.url }}</strong> <span class="muted">{{ _("branch {branch}", branch=sync.branch) }}{% if sync.author %}, {{ _("commits by {name}", name=sync.author) }}{% endif %}</span>
+    {%- elif sync.kind == "folder" %}{{ _("Synced with the folder") }} <strong>{{ sync.url }}/{{ sync.remotePath }}</strong>
+    {%- else %}{{ _("Synced with {service}:", service=sync.label) }} <strong>{{ sync.remotePath or "/" }}</strong> <span class="muted">{{ _("at {url}", url=sync.url) }}{% if sync.username %} {{ _("as {user}", user=sync.username) }}{% endif %}</span>
+    {%- endif %}</p>
+  <p class="{{ "error" if sync.status == "error" else "muted" }}" id="sync-state" role="status">
+    {%- if sync.status == "error" %}{{ _("Last sync failed: {error}", error=sync.lastError) }}
+    {%- elif sync.status == "paused" %}{{ _("Paused.") }}
+    {%- elif sync.lastSyncAt %}{{ _("Last synced {when}.", when=sync.lastSyncAt|reltime) }}
+    {%- else %}{{ _("Waiting for the first sync.") }}{% endif %}</p>
+  <div class="row">
+    <button type="button" data-sync-action="run">{{ _("Sync now") }}</button>
+    <button type="button" data-sync-action="{{ "resume" if sync.status == "paused" else "pause" }}">{{ _("Resume") if sync.status == "paused" else _("Pause") }}</button>
+    <button type="button" class="danger" data-sync-action="disconnect">{{ _("Disconnect") }}</button>
+  </div>
+  {% else %}
+  <p class="muted">{{ _("Keep this project's files as plain files somewhere else as well. Changes go both ways; overlapping edits become conflicts to review.") }}</p>
+  <label class="field">{{ _("Sync with") }}
+    <select id="sync-kind">
+      <option value="nextcloud">Nextcloud</option>
+      {% if sync_options.git %}<option value="git">{{ _("Git repository (GitHub, GitLab, Gitea…)") }}</option>{% endif %}
+      {% if sync_options.folder %}<option value="folder">{{ _("Folder on this server") }}</option>{% endif %}
+      <option value="seafile">Seafile (SeafDAV)</option>
+      <option value="webdav">{{ _("Another WebDAV server") }}</option>
+    </select>
+  </label>
+  <form class="form" id="sync-nextcloud" data-sync-kind="nextcloud">
+    <label>{{ _("Nextcloud address") }} <input name="server" required placeholder="https://cloud.example.org" inputmode="url"></label>
+    <label>{{ _("Folder") }} <input name="remotePath" placeholder="Documents/{{ project.name }}" value="DokWizard/{{ project.name }}"></label>
+    <div><button type="submit">{{ _("Connect to Nextcloud") }}</button></div>
+    <p class="muted" id="sync-flow" role="status" hidden></p>
+  </form>
+  {% if sync_options.git %}
+  <form class="form" id="sync-git" data-sync-kind="git" hidden>
+    <label>{{ _("Repository address") }} <input name="url" required placeholder="https://github.com/you/thesis.git" inputmode="url" autocomplete="off"></label>
+    <label>{{ _("Branch") }} <input name="branch" value="main" autocomplete="off"></label>
+    <label>{{ _("Username") }} <input name="username" autocomplete="off"></label>
+    <label>{{ _("Access token") }} <input name="password" type="password" autocomplete="new-password"></label>
+    <p class="muted">{{ _("A token with read and write access to this repository only, such as a fine-grained GitHub token with Contents: read and write. DokWizard commits its changes and pulls everyone else's.") }}</p>
+    <div><button type="submit">{{ _("Connect repository") }}</button></div>
+  </form>
+  {% endif %}
+  {% if sync_options.folder %}
+  <form class="form" id="sync-folder" data-sync-kind="folder" hidden>
+    <label>{{ _("Folder") }} <input name="folder" required value="{{ project.name }}" autocomplete="off"></label>
+    <p class="muted">{{ _("Inside {root}, which programs like Syncthing or Dropbox can keep in step with your computer.", root=sync_options.folderRoots|join(", ")) }}</p>
+    <div><button type="submit">{{ _("Connect folder") }}</button></div>
+  </form>
+  {% endif %}
+  <form class="form" id="sync-webdav" data-sync-kind="webdav seafile" hidden>
+    <input type="hidden" name="kind" value="webdav">
+    <label>{{ _("WebDAV address") }} <input name="url" required placeholder="https://dav.example.org/files" inputmode="url"></label>
+    <label>{{ _("Folder") }} <input name="remotePath" value="DokWizard/{{ project.name }}"></label>
+    <label>{{ _("Username") }} <input name="username" autocomplete="off"></label>
+    <label>{{ _("Password or token") }} <input name="password" type="password" autocomplete="new-password"></label>
+    <div><button type="submit">{{ _("Connect") }}</button></div>
+  </form>
+  {% endif %}
+{% endcall %}
+</div>
+{% endif %}
+{% if encrypted_offered and not guest and can(role, "delete_project") %}
+{% call fold("encrypt", _("Encrypt this project"), _("Off")) %}
+<div data-encrypt-project="{{ project.id }}">
+  <p>{{ _("Your browser locks every file with a key only you have, checks the copy, and then deletes the readable original from this server. Afterwards not even the people who run the server can read it.") }}</p>
+  <ul>
+    <li>{{ _("Version history, comments, share links and published pages of this project are deleted.") }}</li>
+    <li>{{ _("Other members lose access until you invite them again.") }}</li>
+    <li>{{ _("Search, LaTeX builds, sync and publishing don't work in encrypted projects. PDF and Word files are made in your browser.") }}</li>
+    <li>{{ _("Backups of the server made earlier may still contain the readable project until they expire.") }}</li>
+    <li>{{ _("Without your passphrase and recovery code nobody can open it again.") }}</li>
+  </ul>
+  <p><label class="choice"><input type="checkbox" data-encrypt-sure> {{ _("I understand, encrypt it and delete the original") }}</label></p>
+  <p class="row"><button type="button" data-encrypt-go disabled>{{ _("Encrypt this project") }}</button> <a class="button" href="/api/projects/{{ project.id }}/archive" download>{{ _("Download as .zip") }}</a> <span class="muted" data-encrypt-state role="status"></span></p>
+</div>
+{% endcall %}
+{% endif %}
+{% if home_state %}
+<section class="card" id="organize" aria-labelledby="organize-title">
+  <div class="section-head"><h2 id="organize-title">{{ _("Personal settings") }}</h2></div>
+  <p class="muted hint">{{ _("Only you see your tags and what you archive.") }}</p>
+  <form method="post" class="setting" data-autosave>
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="organize">
+    <label for="tags-input">{{ _("Tags") }}</label>
+    <input name="tags" id="tags-input" value="{{ home_state.tags|join(', ') }}" maxlength="400" autocomplete="off" placeholder="{{ _('thesis, 2026, seminar') }}">
+    <noscript><button type="submit">{{ _("Save") }}</button></noscript>
+    {{ saved() }}
+  </form>
+  <form method="post" class="side">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="organize">
+    <input type="hidden" name="archived" value="{{ '0' if home_state.archived else '1' }}">
+    <span class="muted hint">{{ _("Archived: listed under Archived on your home page.") if home_state.archived else _("Archive it to keep your home page short.") }}</span>
+    <button type="submit">{{ _("Restore to home page") if home_state.archived else _("Archive") }}</button>
+  </form>
+</section>
+{% endif %}
+{% if can(role, "delete_project") %}
+<section class="card" id="project" aria-labelledby="project-title">
+  <div class="section-head"><h2 id="project-title">{{ _("Project") }}</h2></div>
+  <form method="post" class="setting">
+    <input type="hidden" name="_csrf" value="{{ csrf }}">
+    <input type="hidden" name="action" value="rename">
+    <label for="name-input">{{ _("Project name") }}</label>
+    <input name="name" id="name-input" value="{{ project.name }}" required maxlength="120">
+    <button type="submit">{{ _("Rename") }}</button>
+  </form>
+  {# Asks in place, also without JavaScript. #}
+  <details class="confirm">
+    <summary class="button danger">{{ _("Delete project") }}</summary>
+    <form method="post">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="action" value="delete">
+      <p>{{ _("Delete the project {name}? It moves to the trash.", name=project.name) }}</p>
+      <div class="confirm-buttons">
+        <button type="submit" class="danger">{{ _("Yes, delete it") }}</button>
+        <button type="button" data-close-confirm>{{ _("Cancel") }}</button>
+      </div>
+    </form>
+  </details>
+</section>
+{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block head %}<script type="importmap" nonce="{{ nonce }}">{"imports": {"codemirror": "{{ static }}/vendor/codemirror.js"}}</script>{% endblock %}
+{% block scripts %}<script type="module" src="{{ static }}/app/main.js"></script><script type="module" src="{{ static }}/app/project.js"></script>{% endblock %}

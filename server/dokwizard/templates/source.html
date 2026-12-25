@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Source code") }} – DokWizard{% endblock %}
+{% block content %}
+<section class="narrow">
+  <p>{{ _("DokWizard is free software under the GNU Affero General Public License, version 3 or later.") }}</p>
+  <p>{{ _("This server runs release {release}. Its source code is available at:", release=release) }} <a href="{{ source_url }}">{{ source_url }}</a></p>
+</section>
+{% endblock %}
